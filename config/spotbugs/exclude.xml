@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<FindBugsFilter
+        xmlns="https://github.com/spotbugs/filter/3.0.0"
+        xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:schemaLocation="https://github.com/spotbugs/filter/3.0.0 https://raw.githubusercontent.com/spotbugs/spotbugs/4.10.5/spotbugs/etc/findbugsfilter.xsd">
+    <!-- The PGN data of a game is meant to be changed through the game: chessGame.getPGNData().setPGNTag(...) -->
+    <Match>
+        <Class name="io.github.wolfraam.chessgame.ChessGame"/>
+        <Method name="getPGNData"/>
+        <Bug pattern="EI_EXPOSE_REP"/>
+    </Match>
+    <!-- The public final fields of the result are read by the users of the library -->
+    <Match>
+        <Class name="io.github.wolfraam.chessgame.result.ChessGameResult"/>
+        <Bug pattern="URF_UNREAD_PUBLIC_OR_PROTECTED_FIELD"/>
+    </Match>
+</FindBugsFilter>

@@ -1,0 +1,37 @@
+<?xml version="1.0"?>
+<ruleset name="chess-game"
+         xmlns="http://pmd.sourceforge.net/ruleset/2.0.0"
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://pmd.sourceforge.net/ruleset/2.0.0 https://pmd.sourceforge.io/ruleset_2_0_0.xsd">
+    <description>
+        PMD rules for chess-game: the best practices, error prone, multithreading, performance and security
+        categories, without the rules that do not fit a chess library.
+    </description>
+
+    <rule ref="category/java/bestpractices.xml"/>
+
+    <rule ref="category/java/errorprone.xml">
+        <!-- board coordinates (0..7, rank 2 / rank 7, ...) are clearer as literals than as named constants -->
+        <exclude name="AvoidLiteralsInIfCondition"/>
+        <!-- null is the documented value for "no piece", "no en passant square", "no result", ... -->
+        <exclude name="NullAssignment"/>
+    </rule>
+    <rule ref="category/java/errorprone.xml/AssignmentInOperand">
+        <properties>
+            <!-- allows the idiom while ((line = reader.readLine()) != null) -->
+            <property name="allowWhile" value="true"/>
+        </properties>
+    </rule>
+
+    <rule ref="category/java/multithreading.xml">
+        <!-- the classes are not meant to be shared between threads -->
+        <exclude name="UseConcurrentHashMap"/>
+    </rule>
+
+    <rule ref="category/java/performance.xml">
+        <!-- move generation creates small objects (moves, lists) per square by design -->
+        <exclude name="AvoidInstantiatingObjectsInLoops"/>
+    </rule>
+
+    <rule ref="category/java/security.xml"/>
+</ruleset>
