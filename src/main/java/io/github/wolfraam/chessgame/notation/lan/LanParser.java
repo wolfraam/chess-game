@@ -51,12 +51,12 @@ public class LanParser {
         if (lan.endsWith("+") || lan.endsWith("#")) {
             lan = lan.substring(0, lan.length() - 1);
         }
-        if (lan.equals("O-O")) {
+        if ("O-O".equals(lan)) {
             lanParseResult.pieceType = PieceType.KING;
             lanParseResult.isKingSideCastle = true;
             return lanParseResult;
         }
-        if (lan.equals("O-O-O")) {
+        if ("O-O-O".equals(lan)) {
             lanParseResult.pieceType = PieceType.KING;
             lanParseResult.isQueenSideCastle = true;
             return lanParseResult;

@@ -37,6 +37,24 @@ class ChessGameTest {
     }
 
     @Test
+    void testCloneIndependentAndKeepsSubclass() {
+        final class MyChessGame extends ChessGame {
+        }
+        final MyChessGame chessGame = new MyChessGame();
+        chessGame.playMove(NotationType.SAN, "e4");
+        chessGame.getPGNData().setPGNTag(PGNTag.EVENT, "Event");
+
+        final ChessGame clone = chessGame.clone();
+        assertEquals(MyChessGame.class, clone.getClass());
+
+        clone.playMove(NotationType.SAN, "e5");
+        clone.getPGNData().setPGNTag(PGNTag.EVENT, "Other");
+        assertEquals(1, chessGame.getMoves().size());
+        assertEquals("rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq e3 0 1", chessGame.getFen());
+        assertEquals("Event", chessGame.getPGNData().getPGNTagValue(PGNTag.EVENT));
+    }
+
+    @Test
     void testSerialize() throws IOException, ClassNotFoundException {
         final ChessGame chessGame = new ChessGame();
         chessGame.playMoves(NotationType.SAN, "e4 e6");

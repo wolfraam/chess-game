@@ -1,5 +1,6 @@
 package io.github.wolfraam.chessgame.pgn;
 
+import java.io.Serial;
 import java.io.Serializable;
 import java.time.Duration;
 import java.util.LinkedHashMap;
@@ -12,6 +13,9 @@ import java.util.regex.Pattern;
  * as chess servers write them.
  */
 public class PGNComment implements Serializable {
+    @Serial
+    private static final long serialVersionUID = 1L;
+
 
     private static final Pattern COMMAND_PATTERN = Pattern.compile("\\[%(\\w+)\\s+([^]]*?)\\s*]");
 

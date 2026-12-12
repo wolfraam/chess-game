@@ -22,7 +22,7 @@ public enum Piece {
     BLACK_KING(Side.BLACK, PieceType.KING, 'k');
 
     private static final Map<Character, Piece> FEN_NOTATION_2_PIECE = new HashMap<>();
-    private static final EnumMap<PieceType, Map<Side, Piece>> PIECE_TYPE_2_SIDE_2_PIECE = new EnumMap<>(PieceType.class);
+    private static final Map<PieceType, Map<Side, Piece>> PIECE_TYPE_2_SIDE_2_PIECE = new EnumMap<>(PieceType.class);
 
     static {
         for (final Piece piece : Piece.values()) {

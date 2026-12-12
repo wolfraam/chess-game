@@ -8,7 +8,7 @@ import java.util.Map;
 /**
  * The mapping of the pieces to their string representation.
  */
-public class NotationMapping {
+public final class NotationMapping {
     private final Map<String, PieceType> notation2PieceType = new HashMap<>();
     private final Map<PieceType, String> pieceType2Notation = new EnumMap<>(PieceType.class);
 

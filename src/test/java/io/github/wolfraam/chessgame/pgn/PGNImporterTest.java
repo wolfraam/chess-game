@@ -6,9 +6,15 @@ import io.github.wolfraam.chessgame.ChessGame;
 import io.github.wolfraam.chessgame.notation.NotationType;
 import java.io.ByteArrayInputStream;
 import java.io.File;
+import java.io.FileNotFoundException;
 import java.io.IOException;
 import java.io.InputStream;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.HashSet;
+import java.util.List;
 import java.util.Set;
 import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.Test;
@@ -322,5 +328,52 @@ class PGNImporterTest {
 
         assertEquals("Line:3 Unknown Tag, line: [Asd \"????.??.??\"]", testWarnings(pgn).iterator().next());
         test(pgn, "Nc3");
+    }
+
+    @Test
+    void testWithoutHandlers() {
+        // no handlers set: games, warnings and errors are ignored instead of throwing a NullPointerException
+        final String pgn = """
+                [Event "?"]
+                [Unknown "?"]
+
+                1. e4 e5 1-0
+
+                1. e4
+                """;
+        new PGNImporter().run(new ByteArrayInputStream(pgn.getBytes(StandardCharsets.UTF_8)));
+    }
+
+    @Test
+    void testResultMarkerInComment() {
+        final String pgn = """
+                [Event "?"]
+
+                1. e4 {a * in a comment} e5 *
+                """;
+        final ChessGame chessGame = test(pgn, "e5");
+        assertEquals("a * in a comment", chessGame.getPGNData().getPGNCommentsAfter(0).get(0).getText());
+    }
+
+    @Test
+    void testFileIsClosed() throws IOException {
+        final Path path = Files.createTempFile("game", ".pgn");
+        try {
+            Files.writeString(path, "[Event \"?\"]\n\n1. e4 *\n");
+            final List<ChessGame> games = new ArrayList<>();
+            final PGNImporter pgnImporter = new PGNImporter();
+            pgnImporter.setOnGame(games::add);
+            pgnImporter.run(path.toFile());
+            assertEquals(1, games.size());
+        } finally {
+            // fails on Windows when the importer left the file open
+            Files.delete(path);
+        }
+    }
+
+    @Test
+    void testFileNotFound() {
+        Assertions.assertThrows(FileNotFoundException.class,
+                () -> new PGNImporter().run(new File("does-not-exist.pgn")));
     }
 }

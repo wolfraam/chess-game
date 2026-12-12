@@ -6,6 +6,7 @@ import io.github.wolfraam.chessgame.board.PieceType;
 import io.github.wolfraam.chessgame.board.Side;
 import io.github.wolfraam.chessgame.board.Square;
 import io.github.wolfraam.chessgame.move.castle.CastleMoveType;
+import java.io.Serial;
 import java.io.Serializable;
 import java.util.HashSet;
 import java.util.Set;
@@ -14,6 +15,9 @@ import java.util.Set;
  * Computes different things for chess moves.
  */
 public class MoveHelper implements Serializable {
+    @Serial
+    private static final long serialVersionUID = 1L;
+
     private final Board board;
 
     public MoveHelper(final Board board) {

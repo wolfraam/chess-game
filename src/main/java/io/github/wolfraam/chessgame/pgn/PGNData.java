@@ -1,6 +1,7 @@
 package io.github.wolfraam.chessgame.pgn;
 
 import io.github.wolfraam.chessgame.result.ChessGameResultType;
+import java.io.Serial;
 import java.io.Serializable;
 import java.time.DateTimeException;
 import java.time.Duration;
@@ -18,6 +19,9 @@ import java.util.Set;
  * (the ply, counted from 0) they are written before or after.
  */
 public class PGNData implements Serializable {
+    @Serial
+    private static final long serialVersionUID = 1L;
+
     /**
      * The command for the remaining clock time in a comment after a move: "[%clk 0:03:00]".
      */

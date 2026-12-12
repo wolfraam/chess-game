@@ -34,7 +34,7 @@ public class SanParser {
         final Set<Move> legalMoves = new MoveHelper(board).getLegalMoves(piece, targetSquare);
 
         if (legalMoves.isEmpty()) {
-            throw new IllegalMoveException("Move " + moveNotation + " is illegal");
+            throw illegalMove(moveNotation);
         }
 
         if (sanParseResult.promotionPiece != null) {
@@ -53,7 +53,7 @@ public class SanParser {
         }
 
         if (legalMoves.size() != 1) {
-            throw new IllegalMoveException("Move " + moveNotation + " is illegal");
+            throw illegalMove(moveNotation);
         }
         return legalMoves.iterator().next();
     }
@@ -83,7 +83,7 @@ public class SanParser {
         if (originalSan.length() == 2) {
             sanParseResult.targetSquare = Square.fromName(originalSan);
             if (sanParseResult.targetSquare == null) {
-                throw new IllegalMoveException("Move " + originalSan + " is illegal");
+                throw illegalMove(originalSan);
             }
             sanParseResult.pieceType = PieceType.PAWN;
         } else {
@@ -91,12 +91,12 @@ public class SanParser {
             if (san.endsWith("+") || san.endsWith("#")) {
                 san = san.substring(0, san.length() - 1);
             }
-            if (san.equals("O-O")) {
+            if ("O-O".equals(san)) {
                 sanParseResult.pieceType = PieceType.KING;
                 sanParseResult.isKingSideCastle = true;
                 return sanParseResult;
             }
-            if (san.equals("O-O-O")) {
+            if ("O-O-O".equals(san)) {
                 sanParseResult.pieceType = PieceType.KING;
                 sanParseResult.isQueenSideCastle = true;
                 return sanParseResult;
@@ -113,7 +113,7 @@ public class SanParser {
 
             final Matcher matcher = Pattern.compile("([a-h])?([1-8])?([x])?([a-h][1-8])").matcher(san);
             if (!matcher.matches()) {
-                throw new IllegalMoveException("Move " + originalSan + " is illegal");
+                throw illegalMove(originalSan);
             }
 
             sanParseResult.pieceType = pieceString == null ? PieceType.PAWN : notationMapping.getPieceType(pieceString);
@@ -128,5 +128,9 @@ public class SanParser {
             }
         }
         return sanParseResult;
+    }
+
+    private static IllegalMoveException illegalMove(final String moveNotation) {
+        return new IllegalMoveException("Move " + moveNotation + " is illegal");
     }
 }

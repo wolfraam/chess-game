@@ -3,6 +3,8 @@ plugins {
     id 'jacoco'
     id 'maven-publish'
     id 'signing'
+    id 'pmd'
+    id 'com.github.spotbugs' version '6.5.15'
 }
 
 repositories {
@@ -32,6 +34,33 @@ tasks.withType(Javadoc).configureEach {
     // only report real errors, not every missing @param / @return
     options.addStringOption('Xdoclint:all,-missing', '-quiet')
 }
+
+// Static analysis: `./gradlew check` runs PMD and SpotBugs on the main sources and fails on any violation.
+pmd {
+    toolVersion = '7.30.0'
+    consoleOutput = true
+    ignoreFailures = false
+    ruleSetFiles = files('config/pmd/ruleset.xml')
+    ruleSets = []
+}
+
+spotbugs {
+    toolVersion = '4.10.5'
+    effort = com.github.spotbugs.snom.Effort.valueOf('MAX')
+    reportLevel = com.github.spotbugs.snom.Confidence.valueOf('LOW')
+    excludeFilter = file('config/spotbugs/exclude.xml')
+}
+
+tasks.withType(com.github.spotbugs.snom.SpotBugsTask).configureEach {
+    reports {
+        html.required = true
+        xml.required = true
+    }
+}
+
+// Only the library code is analysed, not the tests.
+tasks.named('pmdTest') { enabled = false }
+tasks.named('spotbugsTest') { enabled = false }
 
 // Publishing:
 publishing {

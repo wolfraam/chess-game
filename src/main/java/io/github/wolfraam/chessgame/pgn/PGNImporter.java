@@ -10,6 +10,7 @@ import java.io.FileNotFoundException;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.InputStreamReader;
+import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
 import java.util.EnumMap;
 import java.util.LinkedList;
@@ -25,20 +26,23 @@ import java.util.function.Predicate;
  * Imports games in PGN format.
  */
 public class PGNImporter {
+    private static final List<String> GAME_TERMINATIONS = List.of("1/2-1/2", "1-0", "0-1", "*");
     private Predicate<Map<PGNTag, String>> acceptTagsPredicate = pgnTagStringMap -> true;
     private ChessGame chessGame;
     private Function<String, ChessGame> fen2NewChessGameFunction = ChessGame::new;
     private File file;
-    private boolean inMoveLines = false;
-    private int indentLevel = 0;
+    private boolean inMoveLines;
+    private int indentLevel;
     private final List<String> lines = new LinkedList<>();
-    private BiConsumer<String, RuntimeException> onError;
-    private Consumer<ChessGame> onGame;
-    private Consumer<String> onWarning;
+    private BiConsumer<String, RuntimeException> onError = (message, exception) -> { };
+    private Consumer<ChessGame> onGame = game -> { };
+    private Consumer<String> onWarning = message -> { };
     private final Map<PGNTag, String> pgnTag2Value = new EnumMap<>(PGNTag.class);
 
     /**
-     * Imports the game from the InputStream.
+     * Imports the game from the InputStream. The InputStream is not closed.
+     *
+     * @throws UncheckedIOException when the InputStream can not be read
      */
     public void run(final InputStream inputStream) {
         file = null;
@@ -46,12 +50,21 @@ public class PGNImporter {
     }
 
     /**
-     * Imports the game from the File.
+     * Imports the game from the File, and closes it afterwards.
+     *
+     * @throws FileNotFoundException when the file can not be opened
+     * @throws UncheckedIOException  when the file can not be read
      */
+    @SuppressWarnings("PMD.AvoidFileStream") // keeps the FileNotFoundException of the method signature
     public void run(final File file) throws FileNotFoundException {
         this.file = file;
-        final InputStream inputStream = new FileInputStream(file);
-        runWithInputStream(inputStream);
+        try (InputStream inputStream = new FileInputStream(file)) {
+            runWithInputStream(inputStream);
+        } catch (final FileNotFoundException e) {
+            throw e;
+        } catch (final IOException e) {
+            throw new UncheckedIOException(e);
+        }
     }
 
     /**
@@ -70,7 +83,7 @@ public class PGNImporter {
     }
 
     /**
-     * Sets a Consumer which will be called with import errors.
+     * Sets a Consumer which will be called with import errors. By default errors are ignored.
      */
     public void setOnError(final BiConsumer<String, RuntimeException> onError) {
         this.onError = onError;
@@ -84,7 +97,7 @@ public class PGNImporter {
     }
 
     /**
-     * Sets a Consumer which will be called with import warnings.
+     * Sets a Consumer which will be called with import warnings. By default warnings are ignored.
      */
     public void setOnWarning(final Consumer<String> onWarning) {
         this.onWarning = onWarning;
@@ -94,20 +107,25 @@ public class PGNImporter {
         return (file == null ? "" : "File: " + file.getName() + " ") + "Line:" + lineNumber + " ";
     }
 
-    private boolean isLastLine(final String line) {
-        return line.endsWith("1/2-1/2") || line.endsWith("1-0") || line.endsWith("0-1") || line.endsWith("*");
+    private static String getGameTermination(final String line) {
+        for (final String gameTermination : GAME_TERMINATIONS) {
+            if (line.endsWith(gameTermination)) {
+                return gameTermination;
+            }
+        }
+        return null;
     }
 
-    private void playMoves(String line) {
-        if (line.endsWith("1/2-1/2")) {
-            line = line.substring(0, line.indexOf("1/2-1/2"));
-        } else if (line.endsWith("1-0")) {
-            line = line.substring(0, line.indexOf("1-0"));
-        } else if (line.endsWith("0-1")) {
-            line = line.substring(0, line.indexOf("0-1"));
-        } else if (line.endsWith("*")) {
-            line = line.substring(0, line.indexOf("*"));
-        }
+    private boolean isLastLine(final String line) {
+        return getGameTermination(line) != null;
+    }
+
+    private void playMoves(final String moveText) {
+        // the game termination marker is at the end, the same characters may occur earlier in a comment
+        final String gameTermination = getGameTermination(moveText);
+        final String line = gameTermination == null
+                ? moveText
+                : moveText.substring(0, moveText.length() - gameTermination.length());
 
         final StringBuilder stringBuilderComment = new StringBuilder();
         boolean isBeforeMove = true;
@@ -137,7 +155,7 @@ public class PGNImporter {
                     if (indentLevel == 0) {
                         if (!stringBuilderComment.isEmpty()) {
                             final PGNComment pgnComment;
-                            if (token.equals(")")) {
+                            if (")".equals(token)) {
                                 pgnComment = new PGNVariation(stringBuilderComment.toString());
                             } else {
                                 pgnComment = new PGNComment(stringBuilderComment.toString());
@@ -186,6 +204,7 @@ public class PGNImporter {
         lines.clear();
     }
 
+    @SuppressWarnings("PMD.AvoidCatchingGenericException") // any exception in a game is reported, then the next game is read
     private void runWithInputStream(final InputStream inputStream) {
         reset();
         try {
@@ -240,7 +259,7 @@ public class PGNImporter {
                 lineNumber++;
             }
         } catch (final IOException e) {
-            throw new RuntimeException(e);
+            throw new UncheckedIOException(e);
         }
     }
 }

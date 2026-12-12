@@ -113,8 +113,7 @@ public class NotationHelper {
                 isCapture = true;
             }
 
-            stringBuilder.append(notationMapping.getNotation(piece.pieceType));
-            stringBuilder.append(move.from.name);
+            stringBuilder.append(notationMapping.getNotation(piece.pieceType)).append(move.from.name);
 
             if (isCapture) {
                 stringBuilder.append('x');
@@ -125,8 +124,7 @@ public class NotationHelper {
             stringBuilder.append(move.to.name);
 
             if (move.promotion != null) {
-                stringBuilder.append('=');
-                stringBuilder.append(notationMapping.getNotation(move.promotion));
+                stringBuilder.append('=').append(notationMapping.getNotation(move.promotion));
             }
         }
 
@@ -174,8 +172,7 @@ public class NotationHelper {
             stringBuilder.append(move.to.name);
 
             if (move.promotion != null) {
-                stringBuilder.append('=');
-                stringBuilder.append(notationMapping.getNotation(move.promotion));
+                stringBuilder.append('=').append(notationMapping.getNotation(move.promotion));
             }
         }
 

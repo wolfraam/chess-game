@@ -76,7 +76,7 @@ public class PGNExporter {
                 currentLine = new StringBuilder();
             }
             if (!currentLine.isEmpty()) {
-                currentLine.append(" ");
+                currentLine.append(' ');
             }
             currentLine.append(moveString);
         }
@@ -87,7 +87,7 @@ public class PGNExporter {
         printWriter.flush();
     }
 
-    private void addComment(final PGNComment pgnComment, final LinkedList<String> list) {
+    private void addComment(final PGNComment pgnComment, final List<String> list) {
         final String s = pgnComment instanceof PGNVariation
                 ? "(" + pgnComment.getText() + ")"
                 : "{" + pgnComment.getText() + "}";
@@ -113,7 +113,7 @@ public class PGNExporter {
 
     private List<String> getMoveStrings(final ChessGame chessGame) {
         final PGNData pgnData = chessGame.getPGNData();
-        final LinkedList<String> list = new LinkedList<>();
+        final List<String> list = new LinkedList<>();
         int ply = 0;
         boolean followsComment = true;
         for (final String move : chessGame.getNotationList(NotationType.SAN)) {

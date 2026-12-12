@@ -75,7 +75,10 @@ public enum Square {
     H7("h7", 7, 6),
     H8("h8", 7, 7);
 
-    public static final List<Square> FEN_SQUARE_LIST = new ArrayList<>(64);
+    /**
+     * The squares in the order of a FEN: a8, b8, ... h8, a7, ... h1. The list can not be changed.
+     */
+    public static final List<Square> FEN_SQUARE_LIST = createFenSquareList();
     private static final Map<String, Square> NAME_2_SQUARE = new HashMap<>();
     private static final List<List<Square>> SQUARE_LIST_LIST = new ArrayList<>(8);
 
@@ -92,11 +95,17 @@ public enum Square {
             }
             NAME_2_SQUARE.put(square.name, square);
         }
+    }
+
+    private static List<Square> createFenSquareList() {
+        final Square[] squares = values(); // a1, a2, ... a8, b1, ...
+        final List<Square> list = new ArrayList<>(64);
         for (int y = 7; y >= 0; y--) {
             for (int x = 0; x < 8; x++) {
-                FEN_SQUARE_LIST.add(Square.fromCoordinates(x, y));
+                list.add(squares[x * 8 + y]);
             }
         }
+        return List.copyOf(list);
     }
 
     public static Square fromCoordinates(final int x, final int y) {

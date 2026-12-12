@@ -1,5 +1,6 @@
 package io.github.wolfraam.chessgame.opening;
 
+import java.io.Serial;
 import java.io.Serializable;
 
 /**
@@ -7,6 +8,9 @@ import java.io.Serializable;
  * "Sicilian Defense: Najdorf Variation".
  */
 public class ChessOpening implements Serializable {
+    @Serial
+    private static final long serialVersionUID = 1L;
+
     private final String eco;
     private final boolean endOfVariation;
     private final String name;

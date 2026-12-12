@@ -52,36 +52,17 @@ public enum CastleMoveType {
 
         rookPiece = Piece.fromPieceTypeAndSide(PieceType.ROOK, side);
 
-        switch (castleType) {
-            case KING_SIDE:
-                switch (side) {
-                    case BLACK:
-                        requiringEmptySquares = EnumSet.of(Square.F8, Square.G8);
-                        rookFrom = Square.H8;
-                        rookTo = Square.F8;
-                        return;
-                    case WHITE:
-                    default:
-                        requiringEmptySquares = EnumSet.of(Square.F1, Square.G1);
-                        rookFrom = Square.H1;
-                        rookTo = Square.F1;
-                        return;
-                }
-            default:
-            case QUEEN_SIDE:
-                switch (side) {
-                    case BLACK:
-                        requiringEmptySquares = EnumSet.of(Square.B8, Square.C8, Square.D8);
-                        rookFrom = Square.A8;
-                        rookTo = Square.D8;
-                        return;
-                    default:
-                    case WHITE:
-                        requiringEmptySquares = EnumSet.of(Square.B1, Square.C1, Square.D1);
-                        rookFrom = Square.A1;
-                        rookTo = Square.D1;
-                        return;
-                }
+        final boolean white = side == Side.WHITE;
+        if (castleType == CastleType.KING_SIDE) {
+            requiringEmptySquares = white ? EnumSet.of(Square.F1, Square.G1) : EnumSet.of(Square.F8, Square.G8);
+            rookFrom = white ? Square.H1 : Square.H8;
+            rookTo = white ? Square.F1 : Square.F8;
+        } else {
+            requiringEmptySquares = white
+                    ? EnumSet.of(Square.B1, Square.C1, Square.D1)
+                    : EnumSet.of(Square.B8, Square.C8, Square.D8);
+            rookFrom = white ? Square.A1 : Square.A8;
+            rookTo = white ? Square.D1 : Square.D8;
         }
     }
 

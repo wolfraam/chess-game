@@ -2,6 +2,7 @@ package io.github.wolfraam.chessgame.move;
 
 import io.github.wolfraam.chessgame.board.PieceType;
 import io.github.wolfraam.chessgame.board.Square;
+import java.io.Serial;
 import java.io.Serializable;
 import java.util.Objects;
 
@@ -9,6 +10,9 @@ import java.util.Objects;
  * A move for a chess player.
  */
 public class Move implements Serializable {
+    @Serial
+    private static final long serialVersionUID = 1L;
+
 
     private static final String UCI_PROMOTIONS = "nbrq";
     private static final PieceType[] UCI_PROMOTION_TYPES = {PieceType.KNIGHT, PieceType.BISHOP, PieceType.ROOK, PieceType.QUEEN};

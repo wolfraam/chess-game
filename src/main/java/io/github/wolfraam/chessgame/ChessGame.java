@@ -23,6 +23,7 @@ import io.github.wolfraam.chessgame.result.ChessGameResult;
 import io.github.wolfraam.chessgame.result.ChessGameResultType;
 import io.github.wolfraam.chessgame.result.DrawType;
 import io.github.wolfraam.chessgame.result.WinType;
+import java.io.Serial;
 import java.io.Serializable;
 import java.util.ArrayList;
 import java.util.Collections;
@@ -38,14 +39,18 @@ import java.util.StringTokenizer;
  * A Chess Game.
  */
 public class ChessGame implements Serializable, Cloneable {
+    @Serial
+    private static final long serialVersionUID = 1L;
+
 
     private static final String DEFAULT_LANGUAGE_CODE = "en";
     private static final NotationMapping DEFAULT_NOTATION_MAPPING = LanguageSettings.getNotationMapping(DEFAULT_LANGUAGE_CODE);
     public static final String STANDARD_INITIAL_FEN = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1";
-    private final Board board;
-    private final MoveHelper moveHelper;
-    private final List<Move> moves = new LinkedList<>();
-    private final PGNData pgnData = new PGNData();
+    // not final, clone() replaces them in the copy
+    private Board board;
+    private MoveHelper moveHelper;
+    private List<Move> moves = new LinkedList<>();
+    private PGNData pgnData = new PGNData();
 
     /**
      * Constructs a chess game with the initial position.
@@ -152,13 +157,20 @@ public class ChessGame implements Serializable, Cloneable {
     }
 
     /**
-     * Clones the chess game.
+     * Clones the chess game. The clone of a subclass of ChessGame is an instance of that subclass.
      */
     @Override
-    @SuppressWarnings("all")
     public ChessGame clone() {
-        final ChessGame chessGame = new ChessGame(board.clone());
-        chessGame.moves.addAll(moves);
+        final ChessGame chessGame;
+        try {
+            chessGame = (ChessGame) super.clone();
+        } catch (final CloneNotSupportedException e) {
+            throw new AssertionError("ChessGame implements Cloneable", e);
+        }
+        chessGame.board = board.clone();
+        chessGame.moveHelper = new MoveHelper(chessGame.board);
+        chessGame.moves = new LinkedList<>(moves);
+        chessGame.pgnData = new PGNData();
         chessGame.pgnData.copyFrom(pgnData);
         return chessGame;
     }
@@ -412,7 +424,7 @@ public class ChessGame implements Serializable, Cloneable {
      * The side to move in the initial position.
      */
     public Side getInitialSideToMove() {
-        return getInitialFen().split(" ")[1].equals("w") ? Side.WHITE : Side.BLACK;
+        return "w".equals(getInitialFen().split(" ")[1]) ? Side.WHITE : Side.BLACK;
     }
 
     /**
@@ -580,8 +592,8 @@ public class ChessGame implements Serializable, Cloneable {
     /**
      * @return the pieces of the current board by their square.
      */
-    public EnumMap<Square, Piece> getPieces() {
-        final EnumMap<Square, Piece> square2Piece = new EnumMap<>(Square.class);
+    public Map<Square, Piece> getPieces() {
+        final Map<Square, Piece> square2Piece = new EnumMap<>(Square.class);
         for (final Square square : board.getOccupiedSquares()) {
             square2Piece.put(square, board.getPiece(square));
         }
@@ -591,8 +603,8 @@ public class ChessGame implements Serializable, Cloneable {
     /**
      * @return the pieces of one side of the current board by their square.
      */
-    public EnumMap<Square, Piece> getPieces(final Side side) {
-        final EnumMap<Square, Piece> square2Piece = getPieces();
+    public Map<Square, Piece> getPieces(final Side side) {
+        final Map<Square, Piece> square2Piece = getPieces();
         square2Piece.values().removeIf(piece -> piece.side != side);
         return square2Piece;
     }
@@ -828,7 +840,7 @@ public class ChessGame implements Serializable, Cloneable {
     }
 
     private NotationMapping getNotationMapping(final String languageCode) {
-        if (languageCode.equals(DEFAULT_LANGUAGE_CODE)) {
+        if (DEFAULT_LANGUAGE_CODE.equals(languageCode)) {
             return DEFAULT_NOTATION_MAPPING;
         }
         NotationMapping notationMapping = LanguageSettings.getNotationMapping(languageCode);

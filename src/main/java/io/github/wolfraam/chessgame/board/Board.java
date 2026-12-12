@@ -1,6 +1,7 @@
 package io.github.wolfraam.chessgame.board;
 
 import io.github.wolfraam.chessgame.move.castle.CastleMoveType;
+import java.io.Serial;
 import java.io.Serializable;
 import java.util.EnumMap;
 import java.util.EnumSet;
@@ -12,7 +13,11 @@ import java.util.function.Supplier;
 /**
  * The chess board.
  */
-public class Board implements Serializable, Cloneable {
+public final class Board implements Serializable, Cloneable {
+    @Serial
+    private static final long serialVersionUID = 1L;
+    private static final String INVALID_FEN = "Invalid fen: ";
+
 
     /**
      * Parses a FEN. The fields at the end may be left out, as EPD and many websites do: the halfmove clock and the
@@ -23,7 +28,7 @@ public class Board implements Serializable, Cloneable {
     public static Board fromFen(final String fen) {
         final String[] fenParts = fen.trim().split("\\s+");
         if (fenParts.length < 2 || fenParts.length > 6) {
-            throw new IllegalArgumentException("Invalid fen: " + fen);
+            throw new IllegalArgumentException(INVALID_FEN + fen);
         }
         final Map<Square, Piece> square2Piece = parsePiecePlacement(fenParts[0], fen);
 
@@ -52,7 +57,7 @@ public class Board implements Serializable, Cloneable {
         }
 
         Square enPassantTarget = null;
-        if (fenParts.length > 3 && !fenParts[3].equals("-")) {
+        if (fenParts.length > 3 && !"-".equals(fenParts[3])) {
             enPassantTarget = Square.fromName(fenParts[3]);
             if (enPassantTarget == null) {
                 throw new IllegalArgumentException("Invalid en passant square in fen: " + fen);
@@ -142,21 +147,21 @@ public class Board implements Serializable, Cloneable {
         for (final char c : piecePlacement.toCharArray()) {
             if (c == '/') {
                 if (squareIndex % 8 != 0) {
-                    throw new IllegalArgumentException("Invalid fen: " + fen);
+                    throw new IllegalArgumentException(INVALID_FEN + fen);
                 }
             } else if (c >= '1' && c <= '8') {
                 squareIndex += c - '0';
             } else {
                 final Piece piece = Piece.fromFenNotation(c);
                 if (piece == null || squareIndex >= 64) {
-                    throw new IllegalArgumentException("Invalid fen: " + fen);
+                    throw new IllegalArgumentException(INVALID_FEN + fen);
                 }
                 square2Piece.put(Square.FEN_SQUARE_LIST.get(squareIndex), piece);
                 squareIndex++;
             }
         }
         if (squareIndex != 64) {
-            throw new IllegalArgumentException("Invalid fen: " + fen);
+            throw new IllegalArgumentException(INVALID_FEN + fen);
         }
         return square2Piece;
     }
@@ -212,7 +217,7 @@ public class Board implements Serializable, Cloneable {
         return board;
     }
 
-    private final EnumSet<CastleMoveType> allowedCastleMoveTypes = EnumSet.noneOf(CastleMoveType.class);
+    private final Set<CastleMoveType> allowedCastleMoveTypes = EnumSet.noneOf(CastleMoveType.class);
     private final BoardData boardData;
     private Square enPassantTarget;
     private final Map<String, Integer> fen2Repetitions = new HashMap<>();
@@ -230,7 +235,6 @@ public class Board implements Serializable, Cloneable {
     }
 
     @Override
-    @SuppressWarnings("all")
     public Board clone() {
         final Board board = new Board(boardData.clone());
         board.allowedCastleMoveTypes.addAll(allowedCastleMoveTypes);
@@ -454,7 +458,7 @@ public class Board implements Serializable, Cloneable {
     public <T> T playMoveAndRollBack(final Square from, final Square to, final PieceType promotion, final Supplier<T> supplier) {
 
         // Store data
-        final EnumSet<CastleMoveType> currentAllowedCastleMoveTypes = allowedCastleMoveTypes.clone();
+        final Set<CastleMoveType> currentAllowedCastleMoveTypes = EnumSet.copyOf(allowedCastleMoveTypes);
 
         final Square currentEnPassantTarget = enPassantTarget;
         final int currentFullMoveCount = fullMoveCount;
@@ -560,11 +564,7 @@ public class Board implements Serializable, Cloneable {
         }
 
         if (includeCounters) {
-            stringBuilder.append(' ');
-            stringBuilder.append(halfMoveCount);
-
-            stringBuilder.append(' ');
-            stringBuilder.append(fullMoveCount);
+            stringBuilder.append(' ').append(halfMoveCount).append(' ').append(fullMoveCount);
         }
 
         return stringBuilder.toString();

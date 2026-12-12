@@ -1,5 +1,6 @@
 package io.github.wolfraam.chessgame.board;
 
+import java.io.Serial;
 import java.io.Serializable;
 import java.util.EnumMap;
 import java.util.EnumSet;
@@ -9,13 +10,15 @@ import java.util.Set;
 /**
  * Chess board data, uses two maps for increased performance.
  */
-public class BoardData implements Serializable, Cloneable {
+public final class BoardData implements Serializable, Cloneable {
+    @Serial
+    private static final long serialVersionUID = 1L;
 
-    private final EnumMap<Piece, EnumSet<Square>> piece2Squares = new EnumMap<>(Piece.class);
-    private final EnumMap<Square, Piece> square2Piece = new EnumMap<>(Square.class);
+
+    private final Map<Piece, Set<Square>> piece2Squares = new EnumMap<>(Piece.class);
+    private final Map<Square, Piece> square2Piece = new EnumMap<>(Square.class);
 
     @Override
-    @SuppressWarnings("all")
     public BoardData clone() {
         final BoardData boardData = new BoardData();
         for (final Map.Entry<Square, Piece> entry : square2Piece.entrySet()) {

@@ -15,11 +15,11 @@ import java.util.Set;
  * Contains all possible targets for a piece.
  */
 public class TargetData {
-    private final EnumMap<Square, Map<PieceType, Set<Square>>> kingAndKnightMap = new EnumMap<>(Square.class);
+    private final Map<Square, Map<PieceType, Set<Square>>> kingAndKnightMap = new EnumMap<>(Square.class);
 
-    private final EnumMap<Square, Map<PieceType, List<List<Square>>>> otherMap = new EnumMap<>(Square.class);
+    private final Map<Square, Map<PieceType, List<List<Square>>>> otherMap = new EnumMap<>(Square.class);
 
-    private final EnumMap<Square, Map<Side, Set<Square>>> pawnMap = new EnumMap<>(Square.class);
+    private final Map<Square, Map<Side, Set<Square>>> pawnMap = new EnumMap<>(Square.class);
 
     public Set<Square> getKingOrKnightTargets(final Square square, final Piece piece) {
         return kingAndKnightMap.get(square).get(piece.pieceType);
@@ -121,10 +121,12 @@ public class TargetData {
 
     private List<Square> addTargetLine(final Square square, final int xIncrease, final int yIncrease) {
         final List<Square> list = new LinkedList<>();
-        for (int x = square.x + xIncrease, y = square.y + yIncrease;
-             0 <= x && x < 8 && 0 <= y && y < 8;
-             x += xIncrease, y += yIncrease) {
+        int x = square.x + xIncrease;
+        int y = square.y + yIncrease;
+        while (0 <= x && x < 8 && 0 <= y && y < 8) {
             list.add(Square.fromCoordinates(x, y));
+            x += xIncrease;
+            y += yIncrease;
         }
         return list;
     }
