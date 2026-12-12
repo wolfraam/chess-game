@@ -9,18 +9,15 @@ jobs:
       contents: read
       packages: write
     steps:
-      - uses: actions/checkout@v3
-      - uses: actions/setup-java@v3
+      - uses: actions/checkout@v7
+      - uses: actions/setup-java@v6
         with:
           java-version: 21
-          distribution: 'adopt-hotspot'
-      - uses: gradle/wrapper-validation-action@v1.0.6
-      - uses: gradle/gradle-build-action@v2.4.2
-        with:
-          arguments: build
-      - uses: gradle/gradle-build-action@v2.4.2
-        with:
-          arguments: publish
+          distribution: 'temurin'
+      # validates the gradle wrapper and caches the gradle files
+      - uses: gradle/actions/setup-gradle@v6
+      - run: ./gradlew build
+      - run: ./gradlew publish
         env:
           SONATYPE_USERNAME: ${{ secrets.SONATYPE_USERNAME }}
           SONATYPE_PASSWORD: ${{ secrets.SONATYPE_PASSWORD }}

@@ -48,4 +48,11 @@ public enum Piece {
         this.pieceType = pieceType;
         this.fenCharacter = fenCharacter;
     }
+
+    /**
+     * @return the piece of the same type of the other side, a white knight becomes a black knight.
+     */
+    public Piece flipSide() {
+        return fromPieceTypeAndSide(pieceType, side.flip());
+    }
 }

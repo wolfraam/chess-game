@@ -1,40 +1,71 @@
 package io.github.wolfraam.chessgame.pgn;
 
 import io.github.wolfraam.chessgame.ChessGame;
+import io.github.wolfraam.chessgame.board.Side;
 import io.github.wolfraam.chessgame.notation.NotationType;
+import io.github.wolfraam.chessgame.result.ChessGameResultType;
 import java.io.OutputStream;
 import java.io.PrintWriter;
+import java.nio.charset.StandardCharsets;
 import java.util.Arrays;
+import java.util.EnumSet;
+import java.util.LinkedHashMap;
 import java.util.LinkedList;
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
 
 /**
- * Exports games in PGN format.
+ * Exports games in PGN format, following the export format of the PGN standard:
+ * <ul>
+ *     <li>the Seven Tag Roster comes first, in its order, with "?" (or "????.??.??", "*") for what is unknown;</li>
+ *     <li>a game that does not start from the standard position gets the tags "SetUp" and "FEN";</li>
+ *     <li>then the other tags that have a value;</li>
+ *     <li>move numbers count from the initial position, and a move of black only gets one when it is the first move
+ *     or follows a comment.</li>
+ * </ul>
  */
 public class PGNExporter {
+    private static final Map<PGNTag, String> SEVEN_TAG_ROSTER = new LinkedHashMap<>();
+    private static final Set<PGNTag> TAGS_WRITTEN_FIRST = EnumSet.of(PGNTag.SET_UP, PGNTag.FEN);
+
+    static {
+        SEVEN_TAG_ROSTER.put(PGNTag.EVENT, "?");
+        SEVEN_TAG_ROSTER.put(PGNTag.SITE, "?");
+        SEVEN_TAG_ROSTER.put(PGNTag.DATE, PGNDate.UNKNOWN.toString());
+        SEVEN_TAG_ROSTER.put(PGNTag.ROUND, "?");
+        SEVEN_TAG_ROSTER.put(PGNTag.WHITE, "?");
+        SEVEN_TAG_ROSTER.put(PGNTag.BLACK, "?");
+        SEVEN_TAG_ROSTER.put(PGNTag.RESULT, ChessGameResultType.PGN_UNKNOWN);
+        TAGS_WRITTEN_FIRST.addAll(SEVEN_TAG_ROSTER.keySet());
+    }
+
     private boolean firstGame = true;
     private final PrintWriter printWriter;
 
     public PGNExporter(final OutputStream outputStream) {
-        printWriter = new PrintWriter(outputStream);
+        printWriter = new PrintWriter(outputStream, false, StandardCharsets.UTF_8);
     }
 
     public void write(final ChessGame chessGame) {
-        if (chessGame.getPGNData().getPGNTagValue(PGNTag.RESULT) == null) {
-            throw new IllegalArgumentException("Can't export chess game without PGNTag.RESULT");
-        }
         if (firstGame) {
             firstGame = false;
         } else {
             printWriter.println();
         }
+        final PGNData pgnData = chessGame.getPGNData();
+        for (final Map.Entry<PGNTag, String> entry : SEVEN_TAG_ROSTER.entrySet()) {
+            final String value = pgnData.getPGNTagValue(entry.getKey());
+            writeTag(entry.getKey(), value == null ? entry.getValue() : value);
+        }
+        if (!ChessGame.STANDARD_INITIAL_FEN.equals(chessGame.getInitialFen())) {
+            writeTag(PGNTag.SET_UP, "1");
+            writeTag(PGNTag.FEN, chessGame.getInitialFen());
+        }
         for (final PGNTag pgnTag : chessGame.getAvailablePGNTags()) {
-            printWriter.print('[');
-            printWriter.print(pgnTag.getTag());
-            printWriter.print(" \"");
-            final String unescaped = chessGame.getPGNData().getPGNTagValue(pgnTag);
-            printWriter.print(escape(unescaped));
-            printWriter.println("\"]");
+            if (!TAGS_WRITTEN_FIRST.contains(pgnTag)) {
+                writeTag(pgnTag, pgnData.getPGNTagValue(pgnTag));
+            }
         }
         printWriter.println();
         StringBuilder currentLine = new StringBuilder();
@@ -81,26 +112,38 @@ public class PGNExporter {
     }
 
     private List<String> getMoveStrings(final ChessGame chessGame) {
+        final PGNData pgnData = chessGame.getPGNData();
         final LinkedList<String> list = new LinkedList<>();
-        int halfMoveCount = 0;
+        int ply = 0;
+        boolean followsComment = true;
         for (final String move : chessGame.getNotationList(NotationType.SAN)) {
-            final int m = halfMoveCount / 2 + 1;
-            if (halfMoveCount % 2 == 0) {
-                list.add(m + ".");
-            } else {
-                list.add(m + "...");
+            final List<PGNComment> commentsBefore = pgnData.getPGNCommentsBefore(ply);
+            // a comment before a move of black is read back as a comment after the move of white,
+            // unless the move number of black comes first
+            if (chessGame.getSideToMove(ply) == Side.WHITE || followsComment || !commentsBefore.isEmpty()) {
+                list.add(chessGame.getMoveNumberText(ply, true));
             }
-            for (final PGNComment pgnComment : chessGame.getPGNData().getPGNCommentsBefore(halfMoveCount)) {
+            for (final PGNComment pgnComment : commentsBefore) {
                 addComment(pgnComment, list);
             }
             list.add(move);
-            for (final PGNComment pgnComment : chessGame.getPGNData().getPGNCommentsAfter(halfMoveCount)) {
+            final List<PGNComment> commentsAfter = pgnData.getPGNCommentsAfter(ply);
+            for (final PGNComment pgnComment : commentsAfter) {
                 addComment(pgnComment, list);
             }
-            halfMoveCount++;
+            followsComment = !commentsAfter.isEmpty();
+            ply++;
         }
-        list.add(chessGame.getPGNData().getPGNTagValue(PGNTag.RESULT));
+        final String result = pgnData.getPGNTagValue(PGNTag.RESULT);
+        list.add(result == null ? ChessGameResultType.PGN_UNKNOWN : result);
         return list;
     }
 
+    private void writeTag(final PGNTag pgnTag, final String value) {
+        printWriter.print('[');
+        printWriter.print(pgnTag.getTag());
+        printWriter.print(" \"");
+        printWriter.print(escape(value));
+        printWriter.println("\"]");
+    }
 }

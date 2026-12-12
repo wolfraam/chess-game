@@ -9,6 +9,7 @@ import io.github.wolfraam.chessgame.move.KingState;
 import io.github.wolfraam.chessgame.move.Move;
 import io.github.wolfraam.chessgame.move.MoveHelper;
 import io.github.wolfraam.chessgame.move.castle.CastleMoveType;
+import io.github.wolfraam.chessgame.move.castle.CastleType;
 import io.github.wolfraam.chessgame.notation.lan.LanParser;
 import io.github.wolfraam.chessgame.notation.san.SanParser;
 import java.util.HashSet;
@@ -20,14 +21,11 @@ import java.util.Set;
 public class NotationHelper {
 
     private static final NotationMapping NOTATION_MAPPING_FAN = new NotationMapping("♚", "♛", "♜", "♝", "♞");
-    private static final NotationMapping NOTATION_MAPPING_UCI = new NotationMapping("k", "q", "r", "b", "n");
 
     public Move getMove(final NotationMapping notationMapping, final Board board, final NotationType notationType, final String moveString) {
         return switch (notationType) {
             case SAN -> new SanParser().convertToMove(board, notationMapping, moveString);
-            case UCI -> new Move(Square.fromName(moveString.substring(0, 2)),
-                    Square.fromName(moveString.substring(2, 4)),
-                    moveString.length() < 5 ? null : NOTATION_MAPPING_UCI.getPieceType(moveString.substring(4, 5)));
+            case UCI -> getUciMove(board, moveString);
             case LAN -> new LanParser().convertToMove(board, notationMapping, moveString);
             case FAN -> new SanParser().convertToMove(board, NOTATION_MAPPING_FAN, moveString);
         };
@@ -45,6 +43,39 @@ public class NotationHelper {
             case FAN -> getSanNotation(board, NOTATION_MAPPING_FAN, move);
         };
 
+    }
+
+    /**
+     * Parses a UCI move and checks it against the board. Castling written as the king taking its own rook, as
+     * Lichess and engines in Chess960 mode do ("e1h1"), is read as castling.
+     * Without a board the move is only parsed.
+     */
+    private Move getUciMove(final Board board, final String moveString) {
+        final Move move = Move.fromUci(moveString);
+        if (board == null) {
+            return move;
+        }
+        final Move castleMove = getKingTakesOwnRookCastleMove(board, move);
+        final Move legalMove = castleMove != null ? castleMove : move;
+        if (!new MoveHelper(board).isLegalMove(legalMove)) {
+            throw new IllegalMoveException("Move " + moveString + " is illegal");
+        }
+        return legalMove;
+    }
+
+    private Move getKingTakesOwnRookCastleMove(final Board board, final Move move) {
+        final Piece piece = board.getPiece(move.from);
+        final Piece target = board.getPiece(move.to);
+        if (piece != null && piece.pieceType == PieceType.KING && move.promotion == null
+                && target != null && target.pieceType == PieceType.ROOK && target.side == piece.side) {
+            for (final CastleMoveType castleMoveType : CastleMoveType.values()) {
+                if (castleMoveType.side == piece.side && castleMoveType.rookFrom == move.to && board.canCastle(castleMoveType)) {
+                    final Square kingTo = Square.fromCoordinates(castleMoveType.castleType == CastleType.KING_SIDE ? 6 : 2, move.from.y);
+                    return new Move(move.from, kingTo);
+                }
+            }
+        }
+        return null;
     }
 
     private void appendKingState(final Board board, final Move move, final StringBuilder stringBuilder) {
@@ -153,10 +184,6 @@ public class NotationHelper {
     }
 
     private String getUciNotation(final Move move) {
-        final String firstPart = move.from.name + move.to.name;
-        if (move.promotion == null) {
-            return firstPart;
-        }
-        return firstPart + NOTATION_MAPPING_UCI.getNotation(move.promotion);
+        return move.toUci();
     }
 }

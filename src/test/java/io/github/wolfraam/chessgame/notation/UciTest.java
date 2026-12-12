@@ -3,6 +3,11 @@ package io.github.wolfraam.chessgame.notation;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
 import io.github.wolfraam.chessgame.ChessGame;
+import io.github.wolfraam.chessgame.board.Board;
+import io.github.wolfraam.chessgame.board.Square;
+import io.github.wolfraam.chessgame.move.IllegalMoveException;
+import io.github.wolfraam.chessgame.move.Move;
+import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.Test;
 
 class UciTest {
@@ -29,6 +34,57 @@ class UciTest {
         final String uciGame = "e2e4 c7c6 e4e5 f7f5 e5f6 e8f7 e1e2";
 
         check(sanGame, uciGame);
+    }
+
+    @Test
+    void testIllegalMoveIsRefused() {
+        final ChessGame chessGame = new ChessGame();
+        // the rook can not jump over the pawns
+        Assertions.assertThrows(IllegalMoveException.class, () -> chessGame.playMove(NotationType.UCI, "a1a8"));
+        // a pawn that reaches the last rank must promote
+        final ChessGame promotion = new ChessGame("4k3/P7/8/8/8/8/8/4K3 w - - 0 1");
+        Assertions.assertThrows(IllegalMoveException.class, () -> promotion.playMove(NotationType.UCI, "a7a8"));
+        promotion.playMove(NotationType.UCI, "a7a8q");
+        // not a uci move at all
+        Assertions.assertThrows(IllegalMoveException.class, () -> chessGame.playMove(NotationType.UCI, "e2"));
+        assertEquals(0, chessGame.getMoves().size());
+    }
+
+    @Test
+    void testKingTakesOwnRookIsCastling() {
+        final ChessGame chessGame = new ChessGame("r3k2r/8/8/8/8/8/8/R3K2R w KQkq - 0 1");
+        chessGame.playMove(NotationType.UCI, "e1h1");
+        assertEquals(new Move(Square.E1, Square.G1), chessGame.getLastMove());
+        chessGame.playMove(NotationType.UCI, "e8a8");
+        assertEquals(new Move(Square.E8, Square.C8), chessGame.getLastMove());
+        assertEquals("2kr3r/8/8/8/8/8/8/R4RK1 w - - 2 2", chessGame.getFen());
+        assertEquals("O-O O-O-O", String.join(" ", chessGame.getNotationList(NotationType.SAN)));
+
+        final ChessGame queenSide = new ChessGame("r3k2r/8/8/8/8/8/8/R3K2R w KQkq - 0 1");
+        assertEquals(new Move(Square.E1, Square.C1), queenSide.getMove(NotationType.UCI, "e1a1"));
+        assertEquals(new Move(Square.E1, Square.G1), queenSide.getMove(NotationType.UCI, "e1g1"));
+    }
+
+    @Test
+    void testKingTakesOwnRookWithoutCastlingRights() {
+        final ChessGame chessGame = new ChessGame("4k3/8/8/8/8/8/8/4K2R w - - 0 1");
+        Assertions.assertThrows(IllegalMoveException.class, () -> chessGame.playMove(NotationType.UCI, "e1h1"));
+        // castling through check is refused as well
+        final ChessGame throughCheck = new ChessGame("4kr2/8/8/8/8/8/8/4K2R w K - 0 1");
+        Assertions.assertThrows(IllegalMoveException.class, () -> throughCheck.playMove(NotationType.UCI, "e1h1"));
+        // a rook move or a king move to another square is no castling
+        final ChessGame other = new ChessGame("4k3/8/8/8/8/8/8/R3K2R w KQ - 0 1");
+        Assertions.assertThrows(IllegalMoveException.class, () -> other.playMove(NotationType.UCI, "h1e1"));
+        other.playMove(NotationType.UCI, "e1f1");
+        assertEquals(new Move(Square.E1, Square.F1), other.getLastMove());
+    }
+
+    @Test
+    void testWithoutBoard() {
+        assertEquals(new Move(Square.A1, Square.A8),
+                new NotationHelper().getMove(null, null, NotationType.UCI, "a1a8"));
+        assertEquals(new Move(Square.A1, Square.A8),
+                new NotationHelper().getMove(null, Board.fromFen("4k3/8/8/8/8/8/8/R3K3 w - -"), NotationType.UCI, "a1a8"));
     }
 
     private void check(final String sanGame, final String uciGame) {

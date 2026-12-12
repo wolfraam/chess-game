@@ -122,4 +122,20 @@ public enum Square {
         row = name.substring(1);
         squareColor = ((x + y) % 2 == 0) ? SquareColor.DARK : SquareColor.LIGHT;
     }
+
+    /**
+     * @return the square on the same file with the rank flipped, a1 becomes a8, e2 becomes e7. This is how
+     * the board is flipped when the colours of a position are flipped.
+     */
+    public Square flipRank() {
+        return fromCoordinates(x, 7 - y);
+    }
+
+    /**
+     * @return the square on the other side of the centre of the board, the board turned 180 degrees: a1 becomes h8,
+     * e2 becomes d7.
+     */
+    public Square mirror() {
+        return fromCoordinates(7 - x, 7 - y);
+    }
 }

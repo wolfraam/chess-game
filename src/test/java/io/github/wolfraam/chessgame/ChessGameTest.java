@@ -22,6 +22,7 @@ import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
 import java.util.stream.Collectors;
+import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.Test;
 
 class ChessGameTest {
@@ -257,14 +258,16 @@ class ChessGameTest {
     }
 
     @Test
-    void testOpeningBenko() {
+    void testOpeningHungarian() {
         final ChessGame chessGame = new ChessGame();
         chessGame.playMoves(NotationType.SAN, "g3 e5 a3 h6");
         final ChessOpening chessOpening = chessGame.getChessOpening();
         assertEquals("A00", chessOpening.getEco());
-        assertEquals("Benko's opening", chessOpening.getName());
+        assertEquals("Hungarian Opening", chessOpening.getName());
+        assertEquals("Hungarian Opening", chessOpening.getFamily());
         assertNull(chessOpening.getVariation());
-        assertEquals("Benko's opening (A00)", chessOpening.getFullName());
+        assertEquals("Hungarian Opening (A00)", chessOpening.getFullName());
+        assertEquals("Hungarian Opening (A00)", chessOpening.toString());
     }
 
     @Test
@@ -273,19 +276,18 @@ class ChessGameTest {
         chessGame.playMoves(NotationType.SAN, "e4 c5 Nf3 d6 d4 cxd4 Nxd4 Nf6 Nc3 a6");
         final ChessOpening chessOpening = chessGame.getChessOpening();
         assertEquals("B90", chessOpening.getEco());
-        assertEquals("Sicilian", chessOpening.getName());
-        assertEquals("Najdorf", chessOpening.getVariation());
-        assertEquals("Sicilian / Najdorf (B90)", chessOpening.getFullName());
+        assertEquals("Sicilian Defense: Najdorf Variation", chessOpening.getName());
+        assertEquals("Sicilian Defense", chessOpening.getFamily());
+        assertEquals("Najdorf Variation", chessOpening.getVariation());
+        assertEquals("Sicilian Defense: Najdorf Variation (B90)", chessOpening.getFullName());
+        assertFalse(chessOpening.isEndOfVariation());
     }
 
     @Test
     void testOpeningNoMoves() {
         final ChessGame chessGame = new ChessGame();
-        final ChessOpening chessOpening = chessGame.getChessOpening();
-        assertNull(chessOpening.getEco());
-        assertNull(chessOpening.getName());
-        assertNull(chessOpening.getVariation());
-        assertNull(chessOpening.getFullName());
+        assertNull(chessGame.getChessOpening());
+        assertNull(chessGame.getChessOpening(0));
     }
 
     @Test
@@ -300,22 +302,75 @@ class ChessGameTest {
     }
 
     @Test
+    void testOpeningTransposition() {
+        final ChessGame nimzo = new ChessGame();
+        nimzo.playMoves(NotationType.SAN, "d4 Nf6 c4 e6 Nc3 Bb4");
+        final ChessGame english = new ChessGame();
+        english.playMoves(NotationType.SAN, "c4 e6 Nc3 Nf6 d4 Bb4");
+        assertEquals("Nimzo-Indian Defense (E20)", nimzo.getChessOpening().getFullName());
+        assertEquals("Nimzo-Indian Defense (E20)", english.getChessOpening().getFullName());
+
+        final ChessGame zukertort1 = new ChessGame();
+        zukertort1.playMoves(NotationType.SAN, "d4 d5 Nf3");
+        final ChessGame zukertort2 = new ChessGame();
+        zukertort2.playMoves(NotationType.SAN, "Nf3 d5 d4");
+        assertEquals("Queen's Pawn Game: Zukertort Variation (D02)", zukertort1.getChessOpening().getFullName());
+        assertEquals("Queen's Pawn Game: Zukertort Variation (D02)", zukertort2.getChessOpening().getFullName());
+    }
+
+    @Test
+    void testOpeningFromPosition() {
+        final ChessGame chessGame = new ChessGame("4k3/8/8/8/8/8/4P3/4K3 w - - 0 1");
+        chessGame.playMoves(NotationType.SAN, "e4");
+        assertNull(chessGame.getChessOpening());
+    }
+
+    @Test
+    void testOpeningAtPly() {
+        final ChessGame chessGame = new ChessGame();
+        chessGame.playMoves(NotationType.SAN, "b4 Nh6 e4 e6 a3");
+        assertNull(chessGame.getChessOpening(0));
+        assertEquals("Polish Opening (A00)", chessGame.getChessOpening(1).getFullName());
+        assertFalse(chessGame.getChessOpening(1).isEndOfVariation());
+        assertEquals("Polish Opening: Karniewski Variation (A00)", chessGame.getChessOpening(2).getFullName());
+        // after Nh6 no position is named anymore: the game has left the opening
+        assertNull(chessGame.getChessOpening(3));
+        assertNull(chessGame.getChessOpening(5));
+        assertEquals("Polish Opening: Karniewski Variation (A00)", chessGame.getChessOpening().getFullName());
+        assertTrue(chessGame.getChessOpening().isEndOfVariation());
+        Assertions.assertThrows(IndexOutOfBoundsException.class, () -> chessGame.getChessOpening(6));
+        Assertions.assertThrows(IndexOutOfBoundsException.class, () -> chessGame.getChessOpening(-1));
+    }
+
+    @Test
+    void testOpeningAtPlyBetweenNamedPositions() {
+        // 1. e4 c5 2. Nf3 d6 3. d4 cxd4 4. Nxd4 Nf6 5. Nc3 a6: not every position on the way has a name of its own
+        final ChessGame chessGame = new ChessGame();
+        chessGame.playMoves(NotationType.SAN, "e4 c5 Nf3 d6 d4 cxd4 Nxd4 Nf6 Nc3 a6");
+        for (int ply = 1; ply <= 10; ply++) {
+            final ChessOpening chessOpening = chessGame.getChessOpening(ply);
+            assertFalse(chessOpening.isEndOfVariation());
+        }
+        assertEquals("Sicilian Defense: Najdorf Variation (B90)", chessGame.getChessOpening(10).getFullName());
+    }
+
+    @Test
     void testEndOfVariant() {
         final ChessGame chessGame = new ChessGame();
         chessGame.playMoves(NotationType.SAN, "b4");
-        assertEquals("Polish (Sokolsky) opening (A00)", chessGame.getChessOpening().getFullName());
+        assertEquals("Polish Opening (A00)", chessGame.getChessOpening().getFullName());
         assertFalse(chessGame.getChessOpening().isEndOfVariation());
 
         chessGame.playMoves(NotationType.SAN, "Nh6");
-        assertEquals("Polish / Tuebingen variation (A00)", chessGame.getChessOpening().getFullName());
+        assertEquals("Polish Opening: Karniewski Variation (A00)", chessGame.getChessOpening().getFullName());
         assertFalse(chessGame.getChessOpening().isEndOfVariation());
 
         chessGame.playMoves(NotationType.SAN, "e4");
-        assertEquals("Polish / Tuebingen variation (A00)", chessGame.getChessOpening().getFullName());
+        assertEquals("Polish Opening: Karniewski Variation (A00)", chessGame.getChessOpening().getFullName());
         assertTrue(chessGame.getChessOpening().isEndOfVariation());
 
         chessGame.playMoves(NotationType.SAN, "e6");
-        assertEquals("Polish / Tuebingen variation (A00)", chessGame.getChessOpening().getFullName());
+        assertEquals("Polish Opening: Karniewski Variation (A00)", chessGame.getChessOpening().getFullName());
         assertTrue(chessGame.getChessOpening().isEndOfVariation());
     }
 

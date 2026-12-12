@@ -2,6 +2,7 @@ package io.github.wolfraam.chessgame.board;
 
 import io.github.wolfraam.chessgame.move.castle.CastleMoveType;
 import java.io.Serializable;
+import java.util.EnumMap;
 import java.util.EnumSet;
 import java.util.HashMap;
 import java.util.Map;
@@ -13,59 +14,151 @@ import java.util.function.Supplier;
  */
 public class Board implements Serializable, Cloneable {
 
+    /**
+     * Parses a FEN. The fields at the end may be left out, as EPD and many websites do: the halfmove clock and the
+     * fullmove number are then 0 and 1, the castling rights and the en passant square "-".
+     *
+     * @throws IllegalArgumentException when the FEN can not be parsed
+     */
     public static Board fromFen(final String fen) {
-        final Board board = new Board(new BoardData());
-        final String[] fenParts = fen.split(" ");
-        if (fenParts.length != 6) {
-            throw new IllegalArgumentException("Invalid fen");
+        final String[] fenParts = fen.trim().split("\\s+");
+        if (fenParts.length < 2 || fenParts.length > 6) {
+            throw new IllegalArgumentException("Invalid fen: " + fen);
+        }
+        final Map<Square, Piece> square2Piece = parsePiecePlacement(fenParts[0], fen);
+
+        final Side sideToMove;
+        if ("w".equals(fenParts[1])) {
+            sideToMove = Side.WHITE;
+        } else if ("b".equals(fenParts[1])) {
+            sideToMove = Side.BLACK;
+        } else {
+            throw new IllegalArgumentException("Invalid side to move in fen: " + fen);
         }
 
-        int squareIndex = 0;
-        for (final char c : fenParts[0].toCharArray()) {
-            if (c != '/') {
-                if (Character.isDigit(c)) {
-                    squareIndex += Integer.parseInt(String.valueOf(c));
-                } else {
-                    final Square square = Square.FEN_SQUARE_LIST.get(squareIndex);
-                    board.boardData.putPieceOnSquare(square, Piece.fromFenNotation(c));
-                    squareIndex++;
-                }
+        final String castling = fenParts.length > 2 ? fenParts[2] : "-";
+        final Set<CastleMoveType> castleMoveTypes = EnumSet.noneOf(CastleMoveType.class);
+        if (castling.contains("K")) {
+            castleMoveTypes.add(CastleMoveType.WHITE_KING_SIDE);
+        }
+        if (castling.contains("Q")) {
+            castleMoveTypes.add(CastleMoveType.WHITE_QUEEN_SIDE);
+        }
+        if (castling.contains("k")) {
+            castleMoveTypes.add(CastleMoveType.BLACK_KING_SIDE);
+        }
+        if (castling.contains("q")) {
+            castleMoveTypes.add(CastleMoveType.BLACK_QUEEN_SIDE);
+        }
+
+        Square enPassantTarget = null;
+        if (fenParts.length > 3 && !fenParts[3].equals("-")) {
+            enPassantTarget = Square.fromName(fenParts[3]);
+            if (enPassantTarget == null) {
+                throw new IllegalArgumentException("Invalid en passant square in fen: " + fen);
             }
         }
 
-        board.sideToMove = "w".equals(fenParts[1]) ? Side.WHITE : Side.BLACK;
+        try {
+            final int halfMoveCount = fenParts.length > 4 ? Integer.parseInt(fenParts[4]) : 0;
+            final int fullMoveCount = fenParts.length > 5 ? Integer.parseInt(fenParts[5]) : 1;
+            return fromPieces(square2Piece, sideToMove, castleMoveTypes, enPassantTarget, halfMoveCount, fullMoveCount);
+        } catch (final NumberFormatException e) {
+            throw new IllegalArgumentException("Invalid move counters in fen: " + fen, e);
+        }
+    }
 
-        if (fenParts[2].contains("k")
-                && board.boardData.getPiece(Square.E8) == Piece.BLACK_KING
-                && board.boardData.getPiece(Square.H8) == Piece.BLACK_ROOK) {
-            board.allowedCastleMoveTypes.add(CastleMoveType.BLACK_KING_SIDE);
+    /**
+     * Makes a board from its parts. Castling rights the position does not allow, because the king or the rook is not
+     * on its square, are left out.
+     */
+    public static Board fromPieces(final Map<Square, Piece> square2Piece,
+                                   final Side sideToMove,
+                                   final Set<CastleMoveType> castleMoveTypes,
+                                   final Square enPassantTarget,
+                                   final int halfMoveCount,
+                                   final int fullMoveCount) {
+        final Board board = new Board(new BoardData());
+        for (final Map.Entry<Square, Piece> entry : square2Piece.entrySet()) {
+            board.boardData.putPieceOnSquare(entry.getKey(), entry.getValue());
         }
-        if (fenParts[2].contains("q")
-                && board.boardData.getPiece(Square.E8) == Piece.BLACK_KING
-                && board.boardData.getPiece(Square.A8) == Piece.BLACK_ROOK) {
-            board.allowedCastleMoveTypes.add(CastleMoveType.BLACK_QUEEN_SIDE);
+        board.sideToMove = sideToMove;
+        for (final CastleMoveType castleMoveType : castleMoveTypes) {
+            final Square kingSquare = castleMoveType.side == Side.WHITE ? Square.E1 : Square.E8;
+            if (board.boardData.getPiece(kingSquare) == Piece.fromPieceTypeAndSide(PieceType.KING, castleMoveType.side)
+                    && board.boardData.getPiece(castleMoveType.rookFrom) == castleMoveType.rookPiece) {
+                board.allowedCastleMoveTypes.add(castleMoveType);
+            }
         }
-        if (fenParts[2].contains("K")
-                && board.boardData.getPiece(Square.E1) == Piece.WHITE_KING
-                && board.boardData.getPiece(Square.H1) == Piece.WHITE_ROOK) {
-            board.allowedCastleMoveTypes.add(CastleMoveType.WHITE_KING_SIDE);
-        }
-        if (fenParts[2].contains("Q")
-                && board.boardData.getPiece(Square.E1) == Piece.WHITE_KING
-                && board.boardData.getPiece(Square.A1) == Piece.WHITE_ROOK) {
-            board.allowedCastleMoveTypes.add(CastleMoveType.WHITE_QUEEN_SIDE);
-        }
-
-        if (!fenParts[3].equals("-")) {
-            board.enPassantTarget = Square.fromName(fenParts[3]);
-        }
-
-        board.halfMoveCount = Integer.parseInt(fenParts[4]);
-        board.fullMoveCount = Integer.parseInt(fenParts[5]);
+        board.enPassantTarget = enPassantTarget;
+        board.halfMoveCount = halfMoveCount;
+        board.fullMoveCount = fullMoveCount;
         board.initialFen = board.getFen();
-
         board.updateHistory();
         return board;
+    }
+
+    /**
+     * @return the first field of a FEN for the pieces: the eighth rank first and within a rank the a-file first.
+     */
+    public static String getPiecePlacement(final Map<Square, Piece> square2Piece) {
+        final StringBuilder stringBuilder = new StringBuilder();
+        int blankCount = 0;
+        for (final Square square : Square.FEN_SQUARE_LIST) {
+            final Piece piece = square2Piece.get(square);
+            if (piece != null) {
+                if (blankCount != 0) {
+                    stringBuilder.append(blankCount);
+                    blankCount = 0;
+                }
+                stringBuilder.append(piece.fenCharacter);
+            } else {
+                blankCount++;
+            }
+            if (square.x == 7) {
+                if (blankCount != 0) {
+                    stringBuilder.append(blankCount);
+                    blankCount = 0;
+                }
+                if (square.y != 0) {
+                    stringBuilder.append('/');
+                }
+            }
+        }
+        return stringBuilder.toString();
+    }
+
+    /**
+     * @return the pieces of the first field of a FEN.
+     * @throws IllegalArgumentException when the field can not be parsed
+     */
+    public static Map<Square, Piece> parsePiecePlacement(final String piecePlacement) {
+        return parsePiecePlacement(piecePlacement, piecePlacement);
+    }
+
+    private static Map<Square, Piece> parsePiecePlacement(final String piecePlacement, final String fen) {
+        final Map<Square, Piece> square2Piece = new EnumMap<>(Square.class);
+        int squareIndex = 0;
+        for (final char c : piecePlacement.toCharArray()) {
+            if (c == '/') {
+                if (squareIndex % 8 != 0) {
+                    throw new IllegalArgumentException("Invalid fen: " + fen);
+                }
+            } else if (c >= '1' && c <= '8') {
+                squareIndex += c - '0';
+            } else {
+                final Piece piece = Piece.fromFenNotation(c);
+                if (piece == null || squareIndex >= 64) {
+                    throw new IllegalArgumentException("Invalid fen: " + fen);
+                }
+                square2Piece.put(Square.FEN_SQUARE_LIST.get(squareIndex), piece);
+                squareIndex++;
+            }
+        }
+        if (squareIndex != 64) {
+            throw new IllegalArgumentException("Invalid fen: " + fen);
+        }
+        return square2Piece;
     }
 
     public static Board fromInitialPosition() {
@@ -167,6 +260,20 @@ public class Board implements Serializable, Cloneable {
         return stringBuilder.toString();
     }
 
+    /**
+     * @return the castle moves that are still allowed, whether or not they can be played right now.
+     */
+    public Set<CastleMoveType> getCastlingRights() {
+        return EnumSet.copyOf(allowedCastleMoveTypes);
+    }
+
+    /**
+     * @return the square behind a pawn that just moved two squares, or null.
+     */
+    public Square getEnPassantTarget() {
+        return enPassantTarget;
+    }
+
     public String getFen() {
         return getFen(true);
     }
@@ -194,6 +301,13 @@ public class Board implements Serializable, Cloneable {
 
     public int getFullMoveCount() {
         return fullMoveCount;
+    }
+
+    /**
+     * @return the number of halfmoves since the last capture or pawn move, for the fifty move rule.
+     */
+    public int getHalfMoveCount() {
+        return halfMoveCount;
     }
 
     public String getInitialFen() {

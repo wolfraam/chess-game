@@ -84,4 +84,16 @@ public enum CastleMoveType {
                 }
         }
     }
+
+    /**
+     * @return the castle move of the same type for the other side, white king side becomes black king side.
+     */
+    public CastleMoveType flipSide() {
+        return switch (this) {
+            case BLACK_KING_SIDE -> WHITE_KING_SIDE;
+            case BLACK_QUEEN_SIDE -> WHITE_QUEEN_SIDE;
+            case WHITE_KING_SIDE -> BLACK_KING_SIDE;
+            case WHITE_QUEEN_SIDE -> BLACK_QUEEN_SIDE;
+        };
+    }
 }
