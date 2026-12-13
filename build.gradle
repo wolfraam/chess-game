@@ -1,10 +1,13 @@
+import com.vanniktech.maven.publish.JavaLibrary
+import com.vanniktech.maven.publish.JavadocJar
+import com.vanniktech.maven.publish.SourcesJar
+
 plugins {
     id 'java-library'
     id 'jacoco'
-    id 'maven-publish'
-    id 'signing'
     id 'pmd'
     id 'com.github.spotbugs' version '6.5.15'
+    id 'com.vanniktech.maven.publish' version '0.37.0'
 }
 
 repositories {
@@ -18,8 +21,7 @@ dependencies {
 }
 
 java {
-    withSourcesJar()
-    withJavadocJar()
+    // sources and javadoc jars are added by the maven publish plugin (see mavenPublishing below)
     toolchain {
         languageVersion = JavaLanguageVersion.of(21)
     }
@@ -62,55 +64,40 @@ tasks.withType(com.github.spotbugs.snom.SpotBugsTask).configureEach {
 tasks.named('pmdTest') { enabled = false }
 tasks.named('spotbugsTest') { enabled = false }
 
-// Publishing:
-publishing {
-    repositories {
-        maven {
-            name = "OSSRH"
-            url = uri("https://s01.oss.sonatype.org/service/local/staging/deploy/maven2/")
-            credentials {
-                username = System.getenv("SONATYPE_USERNAME")
-                password = System.getenv("SONATYPE_PASSWORD")
+// Publishing to Maven Central via the Central Portal (https://central.sonatype.com).
+// Credentials and the signing key are passed as Gradle properties, in CI via the environment variables
+// ORG_GRADLE_PROJECT_mavenCentralUsername, ORG_GRADLE_PROJECT_mavenCentralPassword (a Central Portal user token),
+// ORG_GRADLE_PROJECT_signingInMemoryKey and ORG_GRADLE_PROJECT_signingInMemoryKeyPassword.
+mavenPublishing {
+    configure(new JavaLibrary(new JavadocJar.Javadoc(), new SourcesJar.Sources()))
+    publishToMavenCentral(true) // automatically release the deployment once it is validated
+    signAllPublications()
+
+    coordinates('io.github.wolfraam', 'chessgame', System.getenv('GITHUB_REF_NAME') ?: 'unspecified')
+
+    pom {
+        name = 'chess-game'
+        description = 'a java chess library'
+        url = 'https://github.com/wolfraam/chess-game/'
+        licenses {
+            license {
+                name = 'MIT License'
+                url = 'https://raw.githubusercontent.com/wolfraam/chess-game/main/LICENSE'
             }
         }
-    }
-    publications {
-        mavenJava(MavenPublication) {
-            groupId = 'io.github.wolfraam'
-            artifactId = 'chessgame'
-            version = System.getenv("GITHUB_REF_NAME")
-
-            from components.java
-            pom {
-                name = 'chess-game'
-                description = 'a java chess library'
-                url = 'https://github.com/wolfraam/chess-game/'
-                licenses {
-                    license {
-                        name = 'MIT License'
-                        url = 'https://raw.githubusercontent.com/wolfraam/chess-game/main/LICENSE'
-                    }
-                }
-                developers {
-                    developer {
-                        id = 'wolfraam'
-                        name = 'Wolfraam'
-                        email = 'wolfraam@users.noreply.github.com'
-                    }
-                }
-                scm {
-                    connection = 'scm:git:git://github.com/wolfraam/chess-game/'
-                    developerConnection = 'scm:git:ssh://github.com/wolfraam/chess-game/'
-                    url = 'https://github.com/wolfraam/chess-game/'
-                }
+        developers {
+            developer {
+                id = 'wolfraam'
+                name = 'Wolfraam'
+                email = 'wolfraam@users.noreply.github.com'
             }
         }
+        scm {
+            connection = 'scm:git:git://github.com/wolfraam/chess-game/'
+            developerConnection = 'scm:git:ssh://github.com/wolfraam/chess-game/'
+            url = 'https://github.com/wolfraam/chess-game/'
+        }
     }
-}
-
-signing {
-    useInMemoryPgpKeys(System.getenv("SIGNING_KEY"), System.getenv("SIGNING_PASSWORD"))
-    sign publishing.publications.mavenJava
 }
 
 // Tests:

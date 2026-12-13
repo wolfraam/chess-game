@@ -7,7 +7,6 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       contents: read
-      packages: write
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-java@v6
@@ -17,9 +16,12 @@ jobs:
       # validates the gradle wrapper and caches the gradle files
       - uses: gradle/actions/setup-gradle@v6
       - run: ./gradlew build
-      - run: ./gradlew publish
+      # uploads to the Central Portal and releases the deployment once it is validated
+      - run: ./gradlew publishToMavenCentral
         env:
-          SONATYPE_USERNAME: ${{ secrets.SONATYPE_USERNAME }}
-          SONATYPE_PASSWORD: ${{ secrets.SONATYPE_PASSWORD }}
-          SIGNING_KEY: ${{ secrets.SIGNING_KEY }}
-          SIGNING_PASSWORD: ${{ secrets.SIGNING_PASSWORD }}
+          # user token generated at https://central.sonatype.com/usertoken (not the login password)
+          ORG_GRADLE_PROJECT_mavenCentralUsername: ${{ secrets.SONATYPE_USERNAME }}
+          ORG_GRADLE_PROJECT_mavenCentralPassword: ${{ secrets.SONATYPE_PASSWORD }}
+          # ASCII-armored private key: gpg --export-secret-keys --armor <key id>
+          ORG_GRADLE_PROJECT_signingInMemoryKey: ${{ secrets.SIGNING_KEY }}
+          ORG_GRADLE_PROJECT_signingInMemoryKeyPassword: ${{ secrets.SIGNING_PASSWORD }}
