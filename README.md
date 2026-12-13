@@ -330,6 +330,9 @@ The importer calls `onGame` for every game it reads, and `onError` for a game it
 on with the next game. Errors and warnings are ignored when no handler is set. `run(File)` closes the file,
 `run(InputStream)` leaves closing the stream to the caller.
 
+Comments can be `{...}` comments or rest of line comments (`; ...` up to the end of the line); both are read as a
+`PGNComment`. The export writes a comment as `{...}`, unless its text has a `}`: then it writes a rest of line comment.
+
 ## Upgrading to 3.0
 - `getChessOpening()` uses the opening data of Lichess and looks openings up by position: names are different
   ("Sicilian Defense: Najdorf Variation" instead of "Sicilian" / "Najdorf"), transpositions get the same name, and

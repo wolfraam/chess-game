@@ -28,6 +28,7 @@ import java.util.function.Predicate;
  */
 public class PGNImporter {
     private static final String BYTE_ORDER_MARK = "\uFEFF";
+    private static final String NEW_LINE = "\n";
     private static final List<String> GAME_TERMINATIONS = List.of("1/2-1/2", "1-0", "0-1", "*");
     private Predicate<Map<PGNTag, String>> acceptTagsPredicate = pgnTagStringMap -> true;
     private ChessGame chessGame;
@@ -121,12 +122,17 @@ public class PGNImporter {
 
     /**
      * @return whether the line ends the game: it ends with a game termination marker outside a comment or a
-     * variation, which may go on over several lines
+     * variation, which may go on over several lines. A rest of line comment (";") may follow the marker.
      */
     private boolean isLastLine(final String line) {
-        for (final char c : line.toCharArray()) {
+        int end = line.length();
+        for (int i = 0; i < line.length(); i++) {
+            final char c = line.charAt(i);
             if (lineInBraceComment) {
                 lineInBraceComment = c != '}';
+            } else if (c == ';') {
+                end = i;
+                break;
             } else if (c == '{') {
                 lineInBraceComment = true;
             } else if (c == '(') {
@@ -135,24 +141,37 @@ public class PGNImporter {
                 lineVariationDepth--;
             }
         }
-        return !lineInBraceComment && lineVariationDepth <= 0 && getGameTermination(line) != null;
+        return !lineInBraceComment && lineVariationDepth <= 0
+                && getGameTermination(line.substring(0, end).trim()) != null;
     }
 
+    /**
+     * Plays the move text of a game, its lines separated by new lines: a rest of line comment (";") ends at the end
+     * of its line.
+     */
     private void playMoves(final String moveText) {
-        // the game termination marker is at the end, the same characters may occur earlier in a comment
-        final String gameTermination = getGameTermination(moveText);
-        final String line = gameTermination == null
-                ? moveText
-                : moveText.substring(0, moveText.length() - gameTermination.length());
-
+        final String line = getLineForMessage(moveText);
         final StringBuilder stringBuilderComment = new StringBuilder();
         // the text of a {} comment is taken as it is, parentheses in it do not start or end a variation
         boolean inBraceComment = false;
+        boolean inRestOfLineComment = false;
+        // where the text of the rest of line comment starts in stringBuilderComment
+        int restOfLineStart = 0;
         int variationDepth = 0;
         boolean isBeforeMove = true;
-        final StringTokenizer stringTokenizer = new StringTokenizer(line, " \t(){}", true);
+        boolean isTerminated = false;
+        final StringTokenizer stringTokenizer = new StringTokenizer(moveText, " \t\n(){};", true);
         while (stringTokenizer.hasMoreTokens()) {
             final String token = stringTokenizer.nextToken();
+            if (inRestOfLineComment) {
+                if (NEW_LINE.equals(token)) {
+                    inRestOfLineComment = false;
+                    endRestOfLineComment(stringBuilderComment, restOfLineStart, variationDepth, isBeforeMove);
+                } else {
+                    stringBuilderComment.append(token);
+                }
+                continue;
+            }
             if (inBraceComment) {
                 if ("}".equals(token)) {
                     inBraceComment = false;
@@ -162,14 +181,19 @@ public class PGNImporter {
                         continue;
                     }
                 }
-                stringBuilderComment.append(token);
+                // the lines of a comment are joined with a space
+                stringBuilderComment.append(NEW_LINE.equals(token) ? " " : token);
                 continue;
             }
             switch (token) {
-                case " ", "\t" -> {
+                case " ", "\t", NEW_LINE -> {
                     if (variationDepth != 0) {
-                        stringBuilderComment.append(token);
+                        stringBuilderComment.append(NEW_LINE.equals(token) ? " " : token);
                     }
+                }
+                case ";" -> {
+                    inRestOfLineComment = true;
+                    restOfLineStart = stringBuilderComment.length();
                 }
                 case "{" -> {
                     inBraceComment = true;
@@ -197,16 +221,55 @@ public class PGNImporter {
                 }
                 case "}" -> throw new IllegalPGNException("Unexpected } in line: " + line);
                 default -> {
-                    if (variationDepth == 0) {
-                        isBeforeMove = playToken(token, isBeforeMove, line);
-                    } else {
+                    if (variationDepth != 0) {
                         stringBuilderComment.append(token);
+                    } else if (GAME_TERMINATIONS.contains(token)) {
+                        isTerminated = true;
+                    } else if (isTerminated) {
+                        throw new IllegalPGNException("Move " + token + " after the game termination in line: " + line);
+                    } else {
+                        isBeforeMove = playToken(token, isBeforeMove, line);
                     }
                 }
             }
         }
+        if (inRestOfLineComment) {
+            endRestOfLineComment(stringBuilderComment, restOfLineStart, variationDepth, isBeforeMove);
+        }
         if (inBraceComment || variationDepth != 0) {
             throw new IllegalPGNException("Unterminated comment or variation in line: " + line);
+        }
+    }
+
+    /**
+     * @return the move text for an error message: on one line, without the game termination marker at its end
+     */
+    private static String getLineForMessage(final String moveText) {
+        final String gameTermination = getGameTermination(moveText);
+        final String line = gameTermination == null
+                ? moveText
+                : moveText.substring(0, moveText.length() - gameTermination.length());
+        return line.replace('\n', ' ');
+    }
+
+    /**
+     * Ends a rest of line comment. Outside a variation it becomes a comment of its own. In a variation it is written
+     * into the text of the variation: as a {} comment, or, when its text has a "}", as a rest of line comment that
+     * ends with a new line.
+     */
+    private void endRestOfLineComment(final StringBuilder stringBuilderComment, final int start,
+                                      final int variationDepth, final boolean isBeforeMove) {
+        final String text = stringBuilderComment.substring(start).trim();
+        stringBuilderComment.setLength(start);
+        if (variationDepth == 0) {
+            addComment(new PGNComment(text), isBeforeMove);
+            return;
+        }
+        if (text.indexOf('}') < 0) {
+            // the end of the line separates the comment from what follows
+            stringBuilderComment.append('{').append(text).append("} ");
+        } else {
+            stringBuilderComment.append(';').append(text).append('\n');
         }
     }
 
@@ -311,7 +374,7 @@ public class PGNImporter {
                                         for (final Map.Entry<PGNTag, String> entry : pgnTag2Value.entrySet()) {
                                             chessGame.getPGNData().setPGNTag(entry.getKey(), entry.getValue());
                                         }
-                                        playMoves(String.join(" ", lines));
+                                        playMoves(String.join(NEW_LINE, lines));
                                         onGame.accept(chessGame);
                                     } catch (final IllegalPGNException | IllegalMoveException | IllegalArgumentException e) {
                                         onError.accept(getContext(lineNumber) + e.getMessage(), null);

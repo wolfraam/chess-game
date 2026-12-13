@@ -7,10 +7,9 @@ import io.github.wolfraam.chessgame.result.ChessGameResultType;
 import java.io.OutputStream;
 import java.io.PrintWriter;
 import java.nio.charset.StandardCharsets;
-import java.util.Arrays;
+import java.util.ArrayList;
 import java.util.EnumSet;
 import java.util.LinkedHashMap;
-import java.util.LinkedList;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -69,16 +68,20 @@ public class PGNExporter {
         }
         printWriter.println();
         StringBuilder currentLine = new StringBuilder();
-        for (final String moveString : getMoveStrings(chessGame)) {
+        for (final Token token : getTokens(chessGame)) {
             final boolean needsLeadingSpace = !currentLine.isEmpty();
-            if (78 < currentLine.length() + moveString.length() + (needsLeadingSpace ? 1 : 0)) {
+            if (78 < currentLine.length() + token.text().length() + (needsLeadingSpace ? 1 : 0)) {
                 printWriter.println(currentLine);
                 currentLine = new StringBuilder();
             }
             if (!currentLine.isEmpty()) {
                 currentLine.append(' ');
             }
-            currentLine.append(moveString);
+            currentLine.append(token.text());
+            if (token.endsLine()) {
+                printWriter.println(currentLine);
+                currentLine = new StringBuilder();
+            }
         }
         if (!currentLine.isEmpty()) {
             printWriter.println(currentLine);
@@ -87,11 +90,28 @@ public class PGNExporter {
         printWriter.flush();
     }
 
-    private void addComment(final PGNComment pgnComment, final List<String> list) {
-        final String s = pgnComment instanceof PGNVariation
-                ? "(" + pgnComment.getText() + ")"
-                : "{" + pgnComment.getText() + "}";
-        list.addAll(Arrays.asList(s.split(" ")));
+    /**
+     * Adds the words of the comment, so the comment can be spread over several lines. A comment with a "}" can not
+     * be a {} comment: it becomes a rest of line comment (";"), which ends its line. The rest of line comments in a
+     * variation end their line as well.
+     */
+    private void addComment(final PGNComment pgnComment, final List<Token> list) {
+        final String text = pgnComment.getText();
+        if (!(pgnComment instanceof PGNVariation) && text.indexOf('}') >= 0) {
+            list.add(new Token(";" + text.replace('\r', ' ').replace('\n', ' '), true));
+            return;
+        }
+        final String s = pgnComment instanceof PGNVariation ? "(" + text + ")" : "{" + text + "}";
+        final String[] lines = s.split("\n", -1);
+        for (int i = 0; i < lines.length; i++) {
+            final String[] words = lines[i].split(" ");
+            for (int j = 0; j < words.length; j++) {
+                // a line after a rest of line comment does not start with a space
+                if (i == 0 || j > 0 || !words[j].isEmpty()) {
+                    list.add(new Token(words[j], j == words.length - 1 && i < lines.length - 1));
+                }
+            }
+        }
     }
 
     private String escape(final String unescaped) {
@@ -111,9 +131,9 @@ public class PGNExporter {
         return stringBuilder.toString();
     }
 
-    private List<String> getMoveStrings(final ChessGame chessGame) {
+    private List<Token> getTokens(final ChessGame chessGame) {
         final PGNData pgnData = chessGame.getPGNData();
-        final List<String> list = new LinkedList<>();
+        final List<Token> list = new ArrayList<>();
         int ply = 0;
         boolean followsComment = true;
         for (final String move : chessGame.getNotationList(NotationType.SAN)) {
@@ -121,12 +141,12 @@ public class PGNExporter {
             // a comment before a move of black is read back as a comment after the move of white,
             // unless the move number of black comes first
             if (chessGame.getSideToMove(ply) == Side.WHITE || followsComment || !commentsBefore.isEmpty()) {
-                list.add(chessGame.getMoveNumberText(ply, true));
+                list.add(new Token(chessGame.getMoveNumberText(ply, true), false));
             }
             for (final PGNComment pgnComment : commentsBefore) {
                 addComment(pgnComment, list);
             }
-            list.add(move);
+            list.add(new Token(move, false));
             final List<PGNComment> commentsAfter = pgnData.getPGNCommentsAfter(ply);
             for (final PGNComment pgnComment : commentsAfter) {
                 addComment(pgnComment, list);
@@ -135,8 +155,17 @@ public class PGNExporter {
             ply++;
         }
         final String result = pgnData.getPGNTagValue(PGNTag.RESULT);
-        list.add(result == null ? ChessGameResultType.PGN_UNKNOWN : result);
+        list.add(new Token(result == null ? ChessGameResultType.PGN_UNKNOWN : result, false));
         return list;
+    }
+
+    /**
+     * A word of the move text.
+     *
+     * @param text     the word
+     * @param endsLine whether the line ends after the word, as it must after a rest of line comment
+     */
+    private record Token(String text, boolean endsLine) {
     }
 
     private void writeTag(final PGNTag pgnTag, final String value) {
