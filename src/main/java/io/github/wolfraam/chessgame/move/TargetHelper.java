@@ -57,7 +57,7 @@ public class TargetHelper {
                     final boolean capture = potentialTo.x != from.x;
                     final Piece targetPiece = board.getPiece(potentialTo);
                     if (doubleMove) {
-                        final Square inBetweenSquare = Square.fromCoordinates(potentialTo.x, potentialTo.y + (board.getSideToMove() == Side.WHITE ? -1 : 1));
+                        final Square inBetweenSquare = Square.fromCoordinates(potentialTo.x, (from.y + potentialTo.y) / 2);
                         if (targetPiece == null && board.getPiece(inBetweenSquare) == null && !attackOnly) {
                             returnSet.add(potentialTo);
                         }

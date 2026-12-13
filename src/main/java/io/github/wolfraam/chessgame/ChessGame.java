@@ -29,7 +29,6 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.EnumMap;
 import java.util.EnumSet;
-import java.util.LinkedList;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -49,7 +48,7 @@ public class ChessGame implements Serializable, Cloneable {
     // not final, clone() replaces them in the copy
     private Board board;
     private MoveHelper moveHelper;
-    private List<Move> moves = new LinkedList<>();
+    private List<Move> moves = new ArrayList<>();
     private PGNData pgnData = new PGNData();
 
     /**
@@ -169,7 +168,7 @@ public class ChessGame implements Serializable, Cloneable {
         }
         chessGame.board = board.clone();
         chessGame.moveHelper = new MoveHelper(chessGame.board);
-        chessGame.moves = new LinkedList<>(moves);
+        chessGame.moves = new ArrayList<>(moves);
         chessGame.pgnData = new PGNData();
         chessGame.pgnData.copyFrom(pgnData);
         return chessGame;
@@ -193,7 +192,7 @@ public class ChessGame implements Serializable, Cloneable {
      * @return a list of all captured pieces in the order in which they were captured.
      */
     public List<Piece> getCapturedPieces() {
-        final List<Piece> capturedPieces = new LinkedList<>();
+        final List<Piece> capturedPieces = new ArrayList<>();
         final ChessGame replayChessGame = new ChessGame(getInitialFen());
         for (final Move move : moves) {
             final Piece capturedPiece = replayChessGame.playMove(move);
@@ -543,7 +542,7 @@ public class ChessGame implements Serializable, Cloneable {
      * @return all played moves of this game in the given notationType and language
      */
     public List<String> getNotationList(final NotationType notationType, final String languageCode) {
-        final List<String> list = new LinkedList<>();
+        final List<String> list = new ArrayList<>(moves.size());
         final NotationMapping notationMapping = getNotationMapping(languageCode);
         final ChessGame replayChessGame = new ChessGame(getInitialFen());
         final NotationHelper notationHelper = new NotationHelper();
@@ -569,10 +568,10 @@ public class ChessGame implements Serializable, Cloneable {
     }
 
     /**
-     * @return the occupied squares of the current board
+     * @return the occupied squares of the current board, a copy
      */
     public Set<Square> getOccupiedSquares() {
-        return board.getOccupiedSquares();
+        return copyOf(board.getOccupiedSquares());
     }
 
     /**
@@ -686,10 +685,10 @@ public class ChessGame implements Serializable, Cloneable {
     }
 
     /**
-     * @return all the squares where the given piece is on the board
+     * @return all the squares where the given piece is on the board, a copy
      */
     public Set<Square> getSquares(final Piece piece) {
-        return board.getSquares(piece);
+        return copyOf(board.getSquares(piece));
     }
 
     /**
@@ -850,12 +849,18 @@ public class ChessGame implements Serializable, Cloneable {
         return notationMapping;
     }
 
+    private static Set<Square> copyOf(final Set<Square> squares) {
+        final Set<Square> copy = EnumSet.noneOf(Square.class);
+        copy.addAll(squares);
+        return copy;
+    }
+
     private int getPromotedPieceCount(final Side side, final PieceType pieceType, final int initialCount) {
         return Math.max(0, getSquares(Piece.fromPieceTypeAndSide(pieceType, side)).size() - initialCount);
     }
 
     private List<String> stringToList(final String movesArgument) {
-        final List<String> list = new LinkedList<>();
+        final List<String> list = new ArrayList<>();
         final StringTokenizer stringTokenizer = new StringTokenizer(movesArgument, " ,");
         while (stringTokenizer.hasMoreTokens()) {
             list.add(stringTokenizer.nextToken());

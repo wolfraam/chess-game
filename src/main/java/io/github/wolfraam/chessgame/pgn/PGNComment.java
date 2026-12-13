@@ -4,6 +4,7 @@ import java.io.Serial;
 import java.io.Serializable;
 import java.time.Duration;
 import java.util.LinkedHashMap;
+import java.util.Locale;
 import java.util.Map;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -27,10 +28,10 @@ public class PGNComment implements Serializable {
         final long totalMillis = duration.toMillis();
         final long totalSeconds = totalMillis / 1000;
         final long millis = totalMillis % 1000;
-        final StringBuilder stringBuilder = new StringBuilder(String.format("%d:%02d:%02d",
+        final StringBuilder stringBuilder = new StringBuilder(String.format(Locale.ROOT, "%d:%02d:%02d",
                 totalSeconds / 3600, (totalSeconds / 60) % 60, totalSeconds % 60));
         if (millis != 0) {
-            stringBuilder.append(String.format(".%03d", millis));
+            stringBuilder.append(String.format(Locale.ROOT, ".%03d", millis));
             while (stringBuilder.charAt(stringBuilder.length() - 1) == '0') {
                 stringBuilder.setLength(stringBuilder.length() - 1);
             }

@@ -3,6 +3,7 @@ package io.github.wolfraam.chessgame.pgn;
 import java.io.Serializable;
 import java.time.DateTimeException;
 import java.time.LocalDate;
+import java.util.Locale;
 
 /**
  * A date as PGN writes it, "yyyy.mm.dd", of which each part can be unknown: "1972.??.??". An unknown part is null.
@@ -102,8 +103,8 @@ public record PGNDate(Integer year, Integer month, Integer day) implements Seria
      */
     @Override
     public String toString() {
-        return (year == null ? "????" : String.format("%04d", year))
-                + "." + (month == null ? "??" : String.format("%02d", month))
-                + "." + (day == null ? "??" : String.format("%02d", day));
+        return (year == null ? "????" : String.format(Locale.ROOT, "%04d", year))
+                + "." + (month == null ? "??" : String.format(Locale.ROOT, "%02d", month))
+                + "." + (day == null ? "??" : String.format(Locale.ROOT, "%02d", day));
     }
 }

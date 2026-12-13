@@ -298,11 +298,14 @@ class PGNImporterTest {
         final String pgn = """
                 [Event "?"]
                 [Site "?"]
-                [FEN "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/PPPQKPPP w kq - 0 1"]
 
                 1. g3 {[%clk 0:05:00][%timestamp 1]} 1-0""";
 
         final PGNImporter pgnImporter = new PGNImporter();
+        // an unexpected exception is reported with the exception
+        pgnImporter.setFen2NewChessGameFunction(fen -> {
+            throw new IllegalStateException("unexpected");
+        });
         final Set<RuntimeException> runtimeExceptionSet = new HashSet<>();
         pgnImporter.setOnError((string, e) -> runtimeExceptionSet.add(e));
         pgnImporter.setOnWarning(System.out::println);

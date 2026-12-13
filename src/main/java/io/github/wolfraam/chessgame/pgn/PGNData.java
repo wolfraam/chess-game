@@ -7,6 +7,7 @@ import java.time.DateTimeException;
 import java.time.Duration;
 import java.time.LocalTime;
 import java.time.format.DateTimeFormatter;
+import java.util.Collections;
 import java.util.EnumMap;
 import java.util.HashMap;
 import java.util.LinkedList;
@@ -49,7 +50,7 @@ public class PGNData implements Serializable {
     }
 
     /**
-     * adds the PGN Comments after the move
+     * adds the PGN Comments before the move
      */
     public void addPGNCommentBefore(final int moveIndex, final PGNComment pgnComment) {
         pgnMove2CommentBefore.computeIfAbsent(moveIndex, k -> new LinkedList<>()).add(pgnComment);
@@ -73,8 +74,11 @@ public class PGNData implements Serializable {
         pgnTag2Value.putAll(pgnData.pgnTag2Value);
     }
 
+    /**
+     * @return the tags that have a value, a view that can not be changed
+     */
     public Set<PGNTag> getAvailablePGNTags() {
-        return pgnTag2Value.keySet();
+        return Collections.unmodifiableSet(pgnTag2Value.keySet());
     }
 
     /**
@@ -112,14 +116,14 @@ public class PGNData implements Serializable {
      * @return the PGN Comments after the move
      */
     public List<PGNComment> getPGNCommentsAfter(final int moveIndex) {
-        return pgnMove2CommentAfter.getOrDefault(moveIndex, List.of());
+        return Collections.unmodifiableList(pgnMove2CommentAfter.getOrDefault(moveIndex, List.of()));
     }
 
     /**
      * @return the PGN Comments before the move
      */
     public List<PGNComment> getPGNCommentsBefore(final int moveIndex) {
-        return pgnMove2CommentBefore.getOrDefault(moveIndex, List.of());
+        return Collections.unmodifiableList(pgnMove2CommentBefore.getOrDefault(moveIndex, List.of()));
     }
 
     /**

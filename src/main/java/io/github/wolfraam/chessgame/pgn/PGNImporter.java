@@ -12,8 +12,9 @@ import java.io.InputStream;
 import java.io.InputStreamReader;
 import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
+import java.util.Collections;
 import java.util.EnumMap;
-import java.util.LinkedList;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.StringTokenizer;
@@ -26,14 +27,16 @@ import java.util.function.Predicate;
  * Imports games in PGN format.
  */
 public class PGNImporter {
+    private static final String BYTE_ORDER_MARK = "\uFEFF";
     private static final List<String> GAME_TERMINATIONS = List.of("1/2-1/2", "1-0", "0-1", "*");
     private Predicate<Map<PGNTag, String>> acceptTagsPredicate = pgnTagStringMap -> true;
     private ChessGame chessGame;
     private Function<String, ChessGame> fen2NewChessGameFunction = ChessGame::new;
     private File file;
     private boolean inMoveLines;
-    private int indentLevel;
-    private final List<String> lines = new LinkedList<>();
+    private boolean lineInBraceComment;
+    private int lineVariationDepth;
+    private final List<String> lines = new ArrayList<>();
     private BiConsumer<String, RuntimeException> onError = (message, exception) -> { };
     private Consumer<ChessGame> onGame = game -> { };
     private Consumer<String> onWarning = message -> { };
@@ -116,8 +119,23 @@ public class PGNImporter {
         return null;
     }
 
+    /**
+     * @return whether the line ends the game: it ends with a game termination marker outside a comment or a
+     * variation, which may go on over several lines
+     */
     private boolean isLastLine(final String line) {
-        return getGameTermination(line) != null;
+        for (final char c : line.toCharArray()) {
+            if (lineInBraceComment) {
+                lineInBraceComment = c != '}';
+            } else if (c == '{') {
+                lineInBraceComment = true;
+            } else if (c == '(') {
+                lineVariationDepth++;
+            } else if (c == ')') {
+                lineVariationDepth--;
+            }
+        }
+        return !lineInBraceComment && lineVariationDepth <= 0 && getGameTermination(line) != null;
     }
 
     private void playMoves(final String moveText) {
@@ -128,78 +146,123 @@ public class PGNImporter {
                 : moveText.substring(0, moveText.length() - gameTermination.length());
 
         final StringBuilder stringBuilderComment = new StringBuilder();
+        // the text of a {} comment is taken as it is, parentheses in it do not start or end a variation
+        boolean inBraceComment = false;
+        int variationDepth = 0;
         boolean isBeforeMove = true;
         final StringTokenizer stringTokenizer = new StringTokenizer(line, " \t(){}", true);
         while (stringTokenizer.hasMoreTokens()) {
             final String token = stringTokenizer.nextToken();
+            if (inBraceComment) {
+                if ("}".equals(token)) {
+                    inBraceComment = false;
+                    if (variationDepth == 0) {
+                        addComment(new PGNComment(stringBuilderComment.toString()), isBeforeMove);
+                        stringBuilderComment.setLength(0);
+                        continue;
+                    }
+                }
+                stringBuilderComment.append(token);
+                continue;
+            }
             switch (token) {
-                case " ":
-                case "\t":
-                    if (indentLevel != 0) {
+                case " ", "\t" -> {
+                    if (variationDepth != 0) {
                         stringBuilderComment.append(token);
                     }
-                    break;
-                case "(":
-                case "{":
-                    if (indentLevel != 0) {
+                }
+                case "{" -> {
+                    inBraceComment = true;
+                    if (variationDepth != 0) {
                         stringBuilderComment.append(token);
                     }
-                    indentLevel++;
-                    break;
-                case ")":
-                case "}":
-                    indentLevel--;
-                    if (indentLevel != 0) {
+                }
+                case "(" -> {
+                    if (variationDepth != 0) {
                         stringBuilderComment.append(token);
                     }
-                    if (indentLevel == 0) {
-                        if (!stringBuilderComment.isEmpty()) {
-                            final PGNComment pgnComment;
-                            if (")".equals(token)) {
-                                pgnComment = new PGNVariation(stringBuilderComment.toString());
-                            } else {
-                                pgnComment = new PGNComment(stringBuilderComment.toString());
-                            }
-                            final int index = chessGame.getMoves().size() - (isBeforeMove ? 0 : 1);
-                            if (isBeforeMove) {
-                                chessGame.getPGNData().addPGNCommentBefore(index, pgnComment);
-                            } else {
-                                chessGame.getPGNData().addPGNCommentAfter(index, pgnComment);
-                            }
-                            stringBuilderComment.setLength(0);
-                        }
+                    variationDepth++;
+                }
+                case ")" -> {
+                    variationDepth--;
+                    if (variationDepth < 0) {
+                        throw new IllegalPGNException("Unexpected ) in line: " + line);
                     }
-                    break;
-                default:
-                    if (indentLevel == 0) {
-                        if (token.indexOf('.') != -1) {
-                            final String beforeDot = token.substring(0, token.indexOf('.'));
-                            final String afterDot = token.substring(token.lastIndexOf('.') + 1);
-                            final int processedNumber = Integer.parseInt(beforeDot);
-                            if (processedNumber != chessGame.getFullMoveCount()) {
-                                throw new IllegalPGNException("Invalid move number " + beforeDot + " in line: " + line);
-                            }
-                            isBeforeMove = true;
-                            if (!afterDot.isEmpty()) {
-                                chessGame.playMove(NotationType.SAN, afterDot);
-                                isBeforeMove = false;
-                            }
-                        } else {
-                            chessGame.playMove(NotationType.SAN, token);
-                            isBeforeMove = false;
-                        }
+                    if (variationDepth == 0) {
+                        addComment(new PGNVariation(stringBuilderComment.toString()), isBeforeMove);
+                        stringBuilderComment.setLength(0);
                     } else {
                         stringBuilderComment.append(token);
                     }
-                    break;
+                }
+                case "}" -> throw new IllegalPGNException("Unexpected } in line: " + line);
+                default -> {
+                    if (variationDepth == 0) {
+                        isBeforeMove = playToken(token, isBeforeMove, line);
+                    } else {
+                        stringBuilderComment.append(token);
+                    }
+                }
             }
         }
+        if (inBraceComment || variationDepth != 0) {
+            throw new IllegalPGNException("Unterminated comment or variation in line: " + line);
+        }
+    }
+
+    private void addComment(final PGNComment pgnComment, final boolean isBeforeMove) {
+        if (pgnComment.getText().isEmpty()) {
+            return;
+        }
+        if (isBeforeMove) {
+            chessGame.getPGNData().addPGNCommentBefore(chessGame.getMoves().size(), pgnComment);
+        } else {
+            chessGame.getPGNData().addPGNCommentAfter(chessGame.getMoves().size() - 1, pgnComment);
+        }
+    }
+
+    /**
+     * Plays a token of the move text outside comments and variations: a move number, a move, or both ("1.e4").
+     * Numeric annotation glyphs ("$1") and the annotations after a move ("e4!", "Nf3?!") are skipped.
+     *
+     * @return whether the next comment comes before a move: after a move number, or after nothing
+     */
+    private boolean playToken(final String token, final boolean isBeforeMove, final String line) {
+        if (token.startsWith("$")) {
+            return isBeforeMove;
+        }
+        String move = token;
+        boolean beforeMove = isBeforeMove;
+        final int dot = token.indexOf('.');
+        if (dot != -1) {
+            final String beforeDot = token.substring(0, dot);
+            if (!String.valueOf(chessGame.getFullMoveCount()).equals(beforeDot)) {
+                throw new IllegalPGNException("Invalid move number " + beforeDot + " in line: " + line);
+            }
+            beforeMove = true;
+            move = token.substring(token.lastIndexOf('.') + 1);
+        }
+        move = stripAnnotation(move);
+        if (move.isEmpty()) {
+            return beforeMove;
+        }
+        chessGame.playMove(NotationType.SAN, move);
+        return false;
+    }
+
+    private static String stripAnnotation(final String move) {
+        int end = move.length();
+        while (end > 0 && (move.charAt(end - 1) == '!' || move.charAt(end - 1) == '?')) {
+            end--;
+        }
+        return move.substring(0, end);
     }
 
     private void reset() {
         chessGame = null;
         inMoveLines = false;
-        indentLevel = 0;
+        lineInBraceComment = false;
+        lineVariationDepth = 0;
         pgnTag2Value.clear();
         lines.clear();
     }
@@ -212,9 +275,13 @@ public class PGNImporter {
             int lineNumber = 1;
             String line;
             while ((line = bufferedReader.readLine()) != null) {
+                if (lineNumber == 1 && line.startsWith(BYTE_ORDER_MARK)) {
+                    line = line.substring(1);
+                }
                 line = line.trim();
                 if (!line.isEmpty()) {
-                    if (line.startsWith("[")) {
+                    // a line of a comment over several lines may start with a command: "[%clk 0:03:00]"
+                    if (line.startsWith("[") && !(lineInBraceComment && line.startsWith("[%"))) {
                         if (inMoveLines) {
                             onError.accept(getContext(lineNumber) + "Error: Previous Game did not end properly", null);
                             reset();
@@ -237,15 +304,16 @@ public class PGNImporter {
                                 if (fen == null) {
                                     fen = ChessGame.STANDARD_INITIAL_FEN;
                                 }
-                                if (acceptTagsPredicate.test(pgnTag2Value)) {
-                                    chessGame = fen2NewChessGameFunction.apply(fen);
-                                    for (final Map.Entry<PGNTag, String> entry : pgnTag2Value.entrySet()) {
-                                        chessGame.getPGNData().setPGNTag(entry.getKey(), entry.getValue());
-                                    }
+                                if (acceptTagsPredicate.test(Collections.unmodifiableMap(pgnTag2Value))) {
                                     try {
+                                        // an invalid FEN tag throws an IllegalArgumentException
+                                        chessGame = fen2NewChessGameFunction.apply(fen);
+                                        for (final Map.Entry<PGNTag, String> entry : pgnTag2Value.entrySet()) {
+                                            chessGame.getPGNData().setPGNTag(entry.getKey(), entry.getValue());
+                                        }
                                         playMoves(String.join(" ", lines));
                                         onGame.accept(chessGame);
-                                    } catch (final IllegalPGNException | IllegalMoveException e) {
+                                    } catch (final IllegalPGNException | IllegalMoveException | IllegalArgumentException e) {
                                         onError.accept(getContext(lineNumber) + e.getMessage(), null);
                                     } catch (final RuntimeException e) {
                                         onError.accept(getContext(lineNumber) + "Exception", e);
@@ -257,6 +325,10 @@ public class PGNImporter {
                     }
                 }
                 lineNumber++;
+            }
+            if (inMoveLines) {
+                onError.accept(getContext(lineNumber - 1) + "Error: Last Game did not end properly", null);
+                reset();
             }
         } catch (final IOException e) {
             throw new UncheckedIOException(e);

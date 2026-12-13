@@ -3,6 +3,7 @@ package io.github.wolfraam.chessgame.board;
 import io.github.wolfraam.chessgame.move.castle.CastleMoveType;
 import java.io.Serial;
 import java.io.Serializable;
+import java.util.Collections;
 import java.util.EnumMap;
 import java.util.EnumSet;
 import java.util.HashMap;
@@ -144,9 +145,12 @@ public final class Board implements Serializable, Cloneable {
     private static Map<Square, Piece> parsePiecePlacement(final String piecePlacement, final String fen) {
         final Map<Square, Piece> square2Piece = new EnumMap<>(Square.class);
         int squareIndex = 0;
+        int rankEnds = 0;
         for (final char c : piecePlacement.toCharArray()) {
             if (c == '/') {
-                if (squareIndex % 8 != 0) {
+                // every rank has exactly 8 squares
+                rankEnds++;
+                if (squareIndex != rankEnds * 8) {
                     throw new IllegalArgumentException(INVALID_FEN + fen);
                 }
             } else if (c >= '1' && c <= '8') {
@@ -160,7 +164,7 @@ public final class Board implements Serializable, Cloneable {
                 squareIndex++;
             }
         }
-        if (squareIndex != 64) {
+        if (squareIndex != 64 || rankEnds != 7) {
             throw new IllegalArgumentException(INVALID_FEN + fen);
         }
         return square2Piece;
@@ -318,8 +322,11 @@ public final class Board implements Serializable, Cloneable {
         return initialFen;
     }
 
+    /**
+     * @return the occupied squares, a view that follows the board and can not be changed
+     */
     public Set<Square> getOccupiedSquares() {
-        return boardData.getOccupiedSquares();
+        return Collections.unmodifiableSet(boardData.getOccupiedSquares());
     }
 
     public Piece getPiece(final Square square) {
@@ -330,8 +337,11 @@ public final class Board implements Serializable, Cloneable {
         return sideToMove;
     }
 
+    /**
+     * @return the squares of the piece, a view that follows the board and can not be changed
+     */
     public Set<Square> getSquares(final Piece piece) {
-        return boardData.getSquares(piece);
+        return Collections.unmodifiableSet(boardData.getSquares(piece));
     }
 
     public boolean isDrawFiftyMoveRule() {
@@ -373,7 +383,7 @@ public final class Board implements Serializable, Cloneable {
     }
 
     public boolean isDrawThreefoldRepetition() {
-        return 2 < fen2Repetitions.getOrDefault(getFen(false), 0);
+        return 2 < fen2Repetitions.getOrDefault(getRepetitionKey(), 0);
     }
 
     public boolean isEnPassant(final Square from, final Square to) {
@@ -508,29 +518,7 @@ public final class Board implements Serializable, Cloneable {
     }
 
     private String getFen(final boolean includeCounters) {
-        final StringBuilder stringBuilder = new StringBuilder();
-        int blankCount = 0;
-        for (final Square square : Square.FEN_SQUARE_LIST) {
-            final Piece piece = boardData.getPiece(square);
-            if (piece != null) {
-                if (blankCount != 0) {
-                    stringBuilder.append(blankCount);
-                    blankCount = 0;
-                }
-                stringBuilder.append(piece.fenCharacter);
-            } else {
-                blankCount++;
-            }
-            if (square.x == 7) {
-                if (blankCount != 0) {
-                    stringBuilder.append(blankCount);
-                    blankCount = 0;
-                }
-                if (square.y != 0) {
-                    stringBuilder.append('/');
-                }
-            }
-        }
+        final StringBuilder stringBuilder = new StringBuilder(getPiecePlacement(boardData.getSquare2Piece()));
         stringBuilder.append(' ');
         if (sideToMove == Side.BLACK) {
             stringBuilder.append('b');
@@ -570,8 +558,33 @@ public final class Board implements Serializable, Cloneable {
         return stringBuilder.toString();
     }
 
-    private void updateHistory() {
+    /**
+     * The position as far as a repetition is concerned: the FEN without the move counters, where the en passant
+     * square only counts when a pawn of the side to move stands next to the pawn that can be taken. After a double
+     * step that no pawn can take, the position is the same as the one with the pawn on the same square that comes
+     * up later.
+     */
+    private String getRepetitionKey() {
         final String fen = getFen(false);
-        fen2Repetitions.compute(fen, (s, integer) -> integer == null ? 1 : integer + 1);
+        if (enPassantTarget == null || canTakeEnPassant()) {
+            return fen;
+        }
+        return fen.substring(0, fen.length() - enPassantTarget.name.length()) + '-';
+    }
+
+    private boolean canTakeEnPassant() {
+        final Piece pawn = Piece.fromPieceTypeAndSide(PieceType.PAWN, sideToMove);
+        final int pawnY = enPassantTarget.y + (sideToMove == Side.WHITE ? -1 : 1);
+        for (final int pawnX : new int[]{enPassantTarget.x - 1, enPassantTarget.x + 1}) {
+            if (pawnX >= 0 && pawnX < 8 && pawnY >= 0 && pawnY < 8
+                    && boardData.getPiece(Square.fromCoordinates(pawnX, pawnY)) == pawn) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private void updateHistory() {
+        fen2Repetitions.merge(getRepetitionKey(), 1, Integer::sum);
     }
 }

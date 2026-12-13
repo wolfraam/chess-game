@@ -8,6 +8,7 @@ import io.github.wolfraam.chessgame.board.Square;
 import io.github.wolfraam.chessgame.move.IllegalMoveException;
 import io.github.wolfraam.chessgame.move.Move;
 import io.github.wolfraam.chessgame.move.MoveHelper;
+import io.github.wolfraam.chessgame.move.castle.CastleMoveType;
 import io.github.wolfraam.chessgame.notation.NotationMapping;
 import java.util.Set;
 import java.util.regex.Matcher;
@@ -17,6 +18,7 @@ import java.util.regex.Pattern;
  * Parses SAN moves.
  */
 public class SanParser {
+    private static final Pattern SAN_PATTERN = Pattern.compile("([a-h])?([1-8])?(x)?([a-h][1-8])");
 
     public Move convertToMove(final Board board, final NotationMapping notationMapping, final String moveNotation) {
         final SanParseResult sanParseResult = parse(notationMapping, moveNotation);
@@ -33,18 +35,20 @@ public class SanParser {
         final Piece piece = Piece.fromPieceTypeAndSide(sanParseResult.pieceType, board.getSideToMove());
         final Set<Move> legalMoves = new MoveHelper(board).getLegalMoves(piece, targetSquare);
 
-        if (legalMoves.isEmpty()) {
-            throw illegalMove(moveNotation);
+        if (sanParseResult.isKingSideCastle || sanParseResult.isQueenSideCastle) {
+            // "O-O" is only castling, not a king that steps to the same square
+            legalMoves.removeIf(move -> CastleMoveType.determine(move.from, move.to, piece) == null);
         }
-
+        if (sanParseResult.pieceType == PieceType.PAWN) {
+            // a pawn move without a file before the target square is a push, a capture always has the file
+            final String fromFile = sanParseResult.disambiguationFile == null
+                    ? targetSquare.file
+                    : sanParseResult.disambiguationFile;
+            legalMoves.removeIf(move -> !fromFile.equals(move.from.file));
+        }
         if (sanParseResult.promotionPiece != null) {
             legalMoves.removeIf(move -> move.promotion != sanParseResult.promotionPiece);
         }
-
-        if (legalMoves.size() == 1) {
-            return legalMoves.iterator().next();
-        }
-
         if (sanParseResult.disambiguationFile != null) {
             legalMoves.removeIf(move -> !sanParseResult.disambiguationFile.equals(move.from.file));
         }
@@ -58,13 +62,19 @@ public class SanParser {
         return legalMoves.iterator().next();
     }
 
+    /**
+     * @return the notation of the piece the move starts with, the longest when more match: the Russian king "Кр"
+     * starts with the knight "К"
+     */
     private String getPieceString(final NotationMapping notationMapping, final String san) {
+        String pieceString = null;
         for (final PieceType pieceType : PieceType.NON_PAWNS) {
-            if (san.startsWith(notationMapping.getNotation(pieceType))) {
-                return notationMapping.getNotation(pieceType);
+            final String notation = notationMapping.getNotation(pieceType);
+            if (san.startsWith(notation) && (pieceString == null || notation.length() > pieceString.length())) {
+                pieceString = notation;
             }
         }
-        return null;
+        return pieceString;
     }
 
     private String getPromotion(final NotationMapping notationMapping, final String san) {
@@ -111,7 +121,7 @@ public class SanParser {
                 san = san.substring(0, san.length() - promotion.length() - 1);
             }
 
-            final Matcher matcher = Pattern.compile("([a-h])?([1-8])?([x])?([a-h][1-8])").matcher(san);
+            final Matcher matcher = SAN_PATTERN.matcher(san);
             if (!matcher.matches()) {
                 throw illegalMove(originalSan);
             }

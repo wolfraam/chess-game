@@ -24,7 +24,7 @@ public class LanguageSettings {
     }
 
     /**
-     * Adds a language which is not supported by default.*
+     * Adds a language which is not supported by default.
      *
      * @param languageCode the language code
      * @param k            king
@@ -34,10 +34,10 @@ public class LanguageSettings {
      * @param n            knight
      */
     public static void addLanguage(final String languageCode, final String k, final String q, final String r, final String b, final String n) {
-        if (LANGUAGE_CODE_2_NOTATION_MAPPING.containsKey(languageCode)) {
+        // putIfAbsent checks and adds in one step, so two threads can not both add the language
+        if (LANGUAGE_CODE_2_NOTATION_MAPPING.putIfAbsent(languageCode, new NotationMapping(k, q, r, b, n)) != null) {
             throw new IllegalArgumentException("Can't override mapping for languageCode: " + languageCode);
         }
-        LANGUAGE_CODE_2_NOTATION_MAPPING.put(languageCode, new NotationMapping(k, q, r, b, n));
     }
 
     public static NotationMapping getNotationMapping(final String languageCode) {

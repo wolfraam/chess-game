@@ -4,6 +4,7 @@ import io.github.wolfraam.chessgame.board.Piece;
 import io.github.wolfraam.chessgame.board.PieceType;
 import io.github.wolfraam.chessgame.board.Side;
 import io.github.wolfraam.chessgame.board.Square;
+import java.util.Collections;
 import java.util.EnumMap;
 import java.util.EnumSet;
 import java.util.LinkedList;
@@ -29,8 +30,13 @@ public class TargetData {
         return otherMap.get(square).get(piece.pieceType);
     }
 
+    /**
+     * @return the squares a pawn can move to or take on; none for a pawn on the first or the last rank, where a pawn
+     * can only be in a position that is not legal
+     */
     public Set<Square> getPawnTargets(final Square square, final Piece piece) {
-        return pawnMap.get(square).get(piece.side);
+        final Map<Side, Set<Square>> side2Targets = pawnMap.get(square);
+        return side2Targets == null ? Collections.emptySet() : side2Targets.get(piece.side);
     }
 
     public TargetData init() {

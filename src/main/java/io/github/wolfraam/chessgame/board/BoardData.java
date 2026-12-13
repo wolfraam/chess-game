@@ -2,6 +2,7 @@ package io.github.wolfraam.chessgame.board;
 
 import java.io.Serial;
 import java.io.Serializable;
+import java.util.Collections;
 import java.util.EnumMap;
 import java.util.EnumSet;
 import java.util.Map;
@@ -29,6 +30,13 @@ public final class BoardData implements Serializable, Cloneable {
 
     public Set<Square> getOccupiedSquares() {
         return square2Piece.keySet();
+    }
+
+    /**
+     * @return the pieces by their square, a view that can not be changed
+     */
+    public Map<Square, Piece> getSquare2Piece() {
+        return Collections.unmodifiableMap(square2Piece);
     }
 
     public Piece getPiece(final Square square) {

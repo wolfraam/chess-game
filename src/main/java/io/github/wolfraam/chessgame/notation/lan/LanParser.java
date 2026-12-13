@@ -15,6 +15,7 @@ import java.util.regex.Pattern;
  * Parses LAN moves.
  */
 public class LanParser {
+    private static final Pattern LAN_PATTERN = Pattern.compile("([a-h][1-8])([-x])([a-h][1-8])");
 
     public Move convertToMove(final Board board, final NotationMapping notationMapping, final String lan) {
         final LanParseResult lanParseResult = parse(notationMapping, lan);
@@ -71,7 +72,7 @@ public class LanParser {
             lan = lan.substring(0, lan.length() - promotion.length() - 1);
         }
 
-        final Matcher matcher = Pattern.compile("([a-h][1-8])([-x])([a-h][1-8])").matcher(lan);
+        final Matcher matcher = LAN_PATTERN.matcher(lan);
         if (!matcher.matches()) {
             throw new IllegalMoveException("Move " + originalLan + " is illegal");
         }
@@ -90,13 +91,19 @@ public class LanParser {
         return lanParseResult;
     }
 
+    /**
+     * @return the notation of the piece the move starts with, the longest when more match: the Russian king "Кр"
+     * starts with the knight "К"
+     */
     private String getPieceString(final NotationMapping notationMapping, final String san) {
+        String pieceString = null;
         for (final PieceType pieceType : PieceType.NON_PAWNS) {
-            if (san.startsWith(notationMapping.getNotation(pieceType))) {
-                return notationMapping.getNotation(pieceType);
+            final String notation = notationMapping.getNotation(pieceType);
+            if (san.startsWith(notation) && (pieceString == null || notation.length() > pieceString.length())) {
+                pieceString = notation;
             }
         }
-        return null;
+        return pieceString;
     }
 
     private String getPromotion(final NotationMapping notationMapping, final String san) {
